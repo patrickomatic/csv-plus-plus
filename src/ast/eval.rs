@@ -123,8 +123,7 @@ impl Ast {
 
                         let mut evaled_body = body;
                         for (resolved_arg, arg) in resolved_args.iter().zip(args.iter()) {
-                            evaled_body =
-                                evaled_body.replace_variable(resolved_arg, arg.clone());
+                            evaled_body = evaled_body.replace_variable(resolved_arg, arg.clone());
                         }
 
                         evaled_body

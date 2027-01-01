@@ -68,7 +68,7 @@ impl From<NumberFormat> for umya_spreadsheet::NumberingFormat {
 impl From<Rgb> for umya_spreadsheet::Color {
     fn from(value: Rgb) -> Self {
         let mut color = umya_spreadsheet::Color::default();
-        color.set_argb(value.to_rgba());
+        color.set_argb([value.r, value.g, value.b, 255]);
         color
     }
 }
@@ -113,7 +113,7 @@ impl ExcelCell<'_> {
 
         let border_style: umya_spreadsheet::Border = self.0.border_style.into();
 
-        let b = s.get_borders_mut();
+        let b = s.borders_mut();
         if self.0.side_has_border(BorderSide::Left) {
             b.set_left_border(border_style.clone());
         }
@@ -186,22 +186,22 @@ mod tests {
     #[test]
     fn into_border_borderstyle() {
         let dashed: umya_spreadsheet::Border = BorderStyle::Dashed.into();
-        assert_eq!(dashed.get_border_style(), "dashed");
+        assert_eq!(dashed.border_style(), "dashed");
 
         let dotted: umya_spreadsheet::Border = BorderStyle::Dotted.into();
-        assert_eq!(dotted.get_border_style(), "dotted");
+        assert_eq!(dotted.border_style(), "dotted");
 
         let double: umya_spreadsheet::Border = BorderStyle::Double.into();
-        assert_eq!(double.get_border_style(), "double");
+        assert_eq!(double.border_style(), "double");
 
         let solid: umya_spreadsheet::Border = BorderStyle::Solid.into();
-        assert_eq!(solid.get_border_style(), "thin");
+        assert_eq!(solid.border_style(), "thin");
 
         let solid_medium: umya_spreadsheet::Border = BorderStyle::SolidMedium.into();
-        assert_eq!(solid_medium.get_border_style(), "medium");
+        assert_eq!(solid_medium.border_style(), "medium");
 
         let solid_thick: umya_spreadsheet::Border = BorderStyle::SolidThick.into();
-        assert_eq!(solid_thick.get_border_style(), "thick");
+        assert_eq!(solid_thick.border_style(), "thick");
     }
 
     #[test]
@@ -214,7 +214,7 @@ mod tests {
         cell.text_formats.insert(TextFormat::Bold);
 
         let style: umya_spreadsheet::Style = ExcelCell(&cell).into();
-        assert!((style.get_font().unwrap().get_size() - 50.0).abs() < f64::EPSILON);
+        assert!((style.font().unwrap().size() - 50.0).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -239,7 +239,7 @@ mod tests {
         let rgb = Rgb { r: 255, g: 0, b: 0 };
         let color: umya_spreadsheet::Color = rgb.into();
 
-        assert_eq!(color.get_argb(), "FF0000FF");
+        assert_eq!(color.argb_str(), "FF0000FF");
     }
 
     #[test]

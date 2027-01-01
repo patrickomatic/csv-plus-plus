@@ -37,21 +37,22 @@ colored = "^3.1"
 csv = "1"
 csvp = { version = "^0.2.1", path = "./csvp" }
 env_logger = "^0.11"
-google-drive3 = "^7.0"
-google-sheets4 = "^7.0"
+google-drive3 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"] }
+google-sheets4 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"] }
 home = "^0.5"
-hyper-rustls = { version = "^0.27", default-features = false, features = ["http1"] }
+hyper-rustls = { version = "^0.27.11", default-features = false, features = ["http1"] }
 log = "^0.4"
 petgraph = "^0.8"
 postcard = { version = "^1.1", features = ["use-std"] }
 rayon = "^1.8"
 regex = "^1.10"
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
 semver = "^1"
 serde = { workspace = true }
 serde_json = "^1"
 tokio = { version = "^1.35", features = ["rt"] }
-umya-spreadsheet = "^2.1"
-yup-oauth2 = { version = "^12", default-features = false, features = ["hyper-rustls", "ring", "service-account"] }
+umya-spreadsheet = "^3.1.1"
+yup-oauth2 = { version = "^12", default-features = false, features = ["hyper-rustls", "aws-lc-rs", "service-account"] }
 
 [dev-dependencies]
 criterion = { version = "^0.8", features = ["html_reports"] }

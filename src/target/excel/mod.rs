@@ -60,7 +60,7 @@ impl<'a> Excel<'a> {
 
                     // build a new value
                     MergeResult::New(cell) => {
-                        let e = worksheet.get_cell_mut(position.to_string());
+                        let e = worksheet.cell_mut(position.to_string());
 
                         Self::set_value(e, &cell);
 
@@ -100,12 +100,12 @@ impl<'a> Excel<'a> {
         let mut comment = u::Comment::default();
         comment.set_author("csvpp");
 
-        let ct = comment.get_text_mut();
+        let ct = comment.text_mut();
         let mut rt = u::RichText::default();
         rt.set_text(note);
         ct.set_rich_text(rt);
 
-        let coord = comment.get_coordinate_mut();
+        let coord = comment.coordinate_mut();
         coord.set_col_num(
             u32::try_from(position.column.x)
                 .unwrap_or_else(|_| crate::compiler_error("Column coordinate overflows u32")),
@@ -150,7 +150,7 @@ impl<'a> Excel<'a> {
         position: a1::Address,
         worksheet: &u::Worksheet,
     ) -> ExistingCell<ExcelValue> {
-        let cell_value = worksheet.get_cell(position.to_string());
+        let cell_value = worksheet.cell(position.to_string());
         if let Some(cell) = cell_value {
             ExistingCell::Value(cell.clone())
         } else {
@@ -158,7 +158,7 @@ impl<'a> Excel<'a> {
         }
     }
 
-    fn open_spreadsheet(&self) -> Result<u::Spreadsheet> {
+    fn open_spreadsheet(&self) -> Result<u::Workbook> {
         if self.path.exists() {
             u::reader::xlsx::read(self.path.as_path()).map_err(|e| {
                 self.compiler
@@ -169,10 +169,10 @@ impl<'a> Excel<'a> {
         }
     }
 
-    fn create_worksheet(&self, spreadsheet: &mut u::Spreadsheet) -> Result<()> {
+    fn create_worksheet(&self, spreadsheet: &mut u::Workbook) -> Result<()> {
         let sheet_name = self.compiler.config.sheet_name.clone();
-        let existing = spreadsheet.get_sheet_by_name(&sheet_name);
-        if existing.is_none() {
+        let existing = spreadsheet.sheet_by_name(&sheet_name);
+        if existing.is_err() {
             spreadsheet.new_sheet(&sheet_name).map_err(|e| {
                 self.compiler.output_error(format!(
                     "Unable to create new worksheet {sheet_name} in target file: {e}"
@@ -185,16 +185,14 @@ impl<'a> Excel<'a> {
 
     fn get_worksheet_mut(
         &'a self,
-        spreadsheet: &'a mut u::Spreadsheet,
+        spreadsheet: &'a mut u::Workbook,
     ) -> Result<&'a mut u::Worksheet> {
         let sheet_name = &self.compiler.config.sheet_name;
-        spreadsheet
-            .get_sheet_by_name_mut(sheet_name)
-            .ok_or_else(|| {
-                self.compiler.output_error(format!(
-                    "Unable to open worksheet {sheet_name} in target file"
-                ))
-            })
+        spreadsheet.sheet_by_name_mut(sheet_name).map_err(|_| {
+            self.compiler.output_error(format!(
+                "Unable to open worksheet {sheet_name} in target file"
+            ))
+        })
     }
 }
 

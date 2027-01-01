@@ -97,7 +97,9 @@ impl ModuleLoader {
         if self.has_failures() {
             Err(Error::ModuleLoadErrors(
                 sync::Arc::try_unwrap(self.failed)
-                    .map_err(|_| Error::ModuleLoadError("Unable to unwrap failed modules Arc".to_string()))?
+                    .map_err(|_| {
+                        Error::ModuleLoadError("Unable to unwrap failed modules Arc".to_string())
+                    })?
                     .into_inner()?,
             ))
         } else {
@@ -105,9 +107,14 @@ impl ModuleLoader {
             let mut main_module = self.main_module;
 
             for req_path in &main_module.required_modules {
-                main_module
-                    .scope
-                    .merge(&loaded.remove(req_path).ok_or_else(|| Error::ModuleLoadError(format!("Module not found: {req_path}")))?.scope);
+                main_module.scope.merge(
+                    &loaded
+                        .remove(req_path)
+                        .ok_or_else(|| {
+                            Error::ModuleLoadError(format!("Module not found: {req_path}"))
+                        })?
+                        .scope,
+                );
             }
 
             Ok(main_module)
@@ -115,7 +122,10 @@ impl ModuleLoader {
     }
 
     fn load_dependency_graph(&self) -> graph::Graph<ModulePath, ()> {
-        let loaded = self.loaded.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let loaded = self
+            .loaded
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         debug!("Loaded dependency graph with {} dependencies", loaded.len());
 
         let mut dep_graph = graph::Graph::new();
@@ -158,7 +168,10 @@ impl ModuleLoader {
     }
 
     fn dirty_nodes(&self) -> collections::HashSet<ModulePath> {
-        let loaded = self.loaded.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let loaded = self
+            .loaded
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let dep_graph = self.load_dependency_graph();
 
         let mut dirty_nodes: collections::HashSet<ModulePath> = collections::HashSet::default();
@@ -212,7 +225,10 @@ impl ModuleLoader {
     }
 
     fn reload_dirty_modules(&mut self) -> Result<()> {
-        let loaded = self.loaded.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let loaded = self
+            .loaded
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (mp, module) in loaded.iter() {
             if module.is_dirty {
                 self.loaded.write()?.insert(
@@ -283,7 +299,11 @@ impl ModuleLoader {
     }
 
     fn has_failures(&self) -> bool {
-        !self.failed.read().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+        !self
+            .failed
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
     }
 
     fn load(&self, module: &Module) -> Result<()> {

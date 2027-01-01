@@ -9,8 +9,7 @@ impl fmt::Display for Row {
             write!(
                 f,
                 "|\t{}\t|",
-                &self
-                    .cells
+                self.cells
                     .iter()
                     .map(std::string::ToString::to_string)
                     .collect::<Vec<String>>()

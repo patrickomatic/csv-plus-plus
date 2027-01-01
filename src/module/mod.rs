@@ -274,7 +274,7 @@ impl Module {
             Ok(v) => v,
             Err(e) => compiler_error(format!(
                 "Unable to parse loaded module version `{}`: {e}",
-                &self.compiler_version
+                self.compiler_version
             )),
         };
 

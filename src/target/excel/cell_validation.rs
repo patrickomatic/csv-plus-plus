@@ -198,7 +198,7 @@ impl From<CellValidation> for u::DataValidation {
             DataValidation::ValueInList(values) => {
                 let list_as_string = format!(
                     "\"{}\"",
-                    &values
+                    values
                         .into_iter()
                         .map(|v| v.to_string().replace('"', ""))
                         .collect::<Vec<String>>()
@@ -236,9 +236,9 @@ mod tests {
         );
         let dv: u::DataValidation = cv.into();
 
-        assert!(dv.get_show_input_message());
-        assert_eq!(dv.get_prompt(), "Custom formula: foo");
-        assert_eq!(dv.get_formula1(), "foo");
+        assert!(dv.show_input_message());
+        assert_eq!(dv.prompt(), "Custom formula: foo");
+        assert_eq!(dv.formula1(), "foo");
     }
 
     // TODO: cover more scenarios
@@ -254,8 +254,8 @@ mod tests {
         );
         let dv: u::DataValidation = cv.into();
 
-        assert!(dv.get_show_input_message());
-        assert_eq!(dv.get_prompt(), "Value in list: \"foo, foo bar\"");
-        assert_eq!(dv.get_formula1(), "\"foo, foo bar\"");
+        assert!(dv.show_input_message());
+        assert_eq!(dv.prompt(), "Value in list: \"foo, foo bar\"");
+        assert_eq!(dv.formula1(), "\"foo, foo bar\"");
     }
 }

@@ -1,11 +1,7 @@
 #![warn(clippy::pedantic)]
 #![cfg_attr(
     test,
-    allow(
-        clippy::expect_used,
-        clippy::indexing_slicing,
-        clippy::unwrap_used
-    )
+    allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)
 )]
 #![warn(
     clippy::expect_used,
@@ -14,7 +10,7 @@
     clippy::todo,
     clippy::unimplemented,
     clippy::unreachable,
-    clippy::unwrap_used,
+    clippy::unwrap_used
 )]
 #![deny(warnings)]
 

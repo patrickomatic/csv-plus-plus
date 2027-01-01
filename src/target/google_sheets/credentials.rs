@@ -29,7 +29,8 @@ fn adc_path() -> Result<path::PathBuf> {
             .join("application_default_credentials.json"))
     } else {
         Err(Error::InitError(
-            "Unsupported platform: cannot determine application_default_credentials.json location".to_string(),
+            "Unsupported platform: cannot determine application_default_credentials.json location"
+                .to_string(),
         ))
     }
 }

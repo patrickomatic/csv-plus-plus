@@ -55,7 +55,7 @@ impl Compiler {
             self.config.delimiter,
         )?;
 
-        debug!("Loading dependencies for {}", &main_module.module_path);
+        debug!("Loading dependencies for {}", main_module.module_path);
         let mut main_module =
             ModuleLoader::load_main(main_module, loader_root, self.config.use_cache)?;
 

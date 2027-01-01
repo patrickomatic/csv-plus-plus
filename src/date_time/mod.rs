@@ -24,7 +24,9 @@ impl DateTime {
         match self {
             Self::Date(d) => d.signed_duration_since(date_epoch()).num_days(),
             // TODO: nothing uses these... but this is kinda a footgun, we should implement it
-            _ => crate::compiler_error("distance_from_epoch is only implemented for DateTime::Date"),
+            _ => {
+                crate::compiler_error("distance_from_epoch is only implemented for DateTime::Date")
+            }
         }
     }
 }

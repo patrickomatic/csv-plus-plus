@@ -193,7 +193,7 @@ impl<'a> AstParser<'a> {
                     // function call
                     let Node::Reference(id) = lhs else {
                         return Err(op_token
-                            .into_parse_error(format!("Unable to get id for fn, saw {:?}", &lhs)));
+                            .into_parse_error(format!("Unable to get id for fn, saw {lhs:?}")));
                     };
 
                     let mut args = vec![];

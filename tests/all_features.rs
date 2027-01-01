@@ -14,13 +14,13 @@ fn all_features_shorthand_csv_no_code_section() {
 }
 
 fn get_cell<'a>(
-    spreadsheet: &'a umya_spreadsheet::Spreadsheet,
+    spreadsheet: &'a umya_spreadsheet::Workbook,
     cell: &str,
 ) -> &'a umya_spreadsheet::Cell {
     spreadsheet
-        .get_sheet_by_name("all_features")
+        .sheet_by_name("all_features")
         .unwrap()
-        .get_cell(cell)
+        .cell(cell)
         .unwrap()
 }
 
@@ -30,90 +30,63 @@ fn all_features_excel() {
 
     let s = umya_spreadsheet::reader::xlsx::read(&setup.output_path).unwrap();
     // borders
-    dbg!(get_cell(&s, "B2").get_style());
+    dbg!(get_cell(&s, "B2").style());
     assert_eq!(
         get_cell(&s, "B2")
-            .get_style()
-            .get_borders()
+            .style()
+            .borders()
             .unwrap()
-            .get_top()
-            .get_border_style(),
+            .top()
+            .border_style(),
         umya_spreadsheet::structs::Border::BORDER_THIN
     );
 
     // color
     assert_eq!(
         get_cell(&s, "B13")
-            .get_style()
-            .get_fill()
+            .style()
+            .fill()
             .unwrap()
-            .get_pattern_fill()
+            .pattern_fill()
             .unwrap()
-            .get_foreground_color()
+            .foreground_color()
             .unwrap()
-            .get_argb(),
+            .argb_str(),
         "FF0000FF"
     );
     assert_eq!(
         get_cell(&s, "B22")
-            .get_style()
-            .get_font()
+            .style()
+            .font()
             .unwrap()
-            .get_color()
-            .get_argb(),
+            .color()
+            .argb_str(),
         "FF0000FF"
     );
 
     // text formats
-    assert!(get_cell(&s, "B52")
-        .get_style()
-        .get_font()
-        .unwrap()
-        .get_bold());
-    assert!(get_cell(&s, "B53")
-        .get_style()
-        .get_font()
-        .unwrap()
-        .get_italic());
+    assert!(get_cell(&s, "B52").style().font().unwrap().bold());
+    assert!(get_cell(&s, "B53").style().font().unwrap().italic());
     assert_eq!(
-        get_cell(&s, "B54")
-            .get_style()
-            .get_font()
-            .unwrap()
-            .get_underline(),
+        get_cell(&s, "B54").style().font().unwrap().underline(),
         "single"
     );
-    assert!(get_cell(&s, "B55")
-        .get_style()
-        .get_font()
-        .unwrap()
-        .get_strikethrough());
+    assert!(get_cell(&s, "B55").style().font().unwrap().strikethrough());
 
     // fonts
-    assert_eq!(
-        get_cell(&s, "B30")
-            .get_style()
-            .get_font()
-            .unwrap()
-            .get_size(),
-        &20.0
-    );
+    assert_eq!(get_cell(&s, "B30").style().font().unwrap().size(), 20.0);
 
     // alignments
     assert_eq!(
         get_cell(&s, "B34")
-            .get_style()
-            .get_alignment()
+            .style()
+            .alignment()
             .unwrap()
-            .get_horizontal(),
+            .horizontal(),
         &umya_spreadsheet::HorizontalAlignmentValues::Left
     );
     assert_eq!(
-        get_cell(&s, "B84")
-            .get_style()
-            .get_alignment()
-            .unwrap()
-            .get_vertical(),
+        get_cell(&s, "B84").style().alignment().unwrap().vertical(),
         &umya_spreadsheet::VerticalAlignmentValues::Top
     );
 }
