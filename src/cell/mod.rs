@@ -110,6 +110,14 @@ impl Cell {
         }
     }
 
+    pub(crate) fn background_color(&self) -> Option<Rgb> {
+        self.color.as_ref().map(|fill| fill.over(&Rgb::WHITE))
+    }
+
+    pub(crate) fn foreground_color(&self, color: Option<&Rgb>) -> Option<Rgb> {
+        color.map(|ink| ink.over(&self.background_color().unwrap_or(Rgb::WHITE)))
+    }
+
     pub(crate) fn side_has_border(&self, border_side: BorderSide) -> bool {
         self.borders.contains(&BorderSide::All) || self.borders.contains(&border_side)
     }

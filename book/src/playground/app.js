@@ -36,7 +36,7 @@ const examples = {
         "main.csvpp": "tax := 0.08\n---\nPrice,Tax,Total\n![[fill=5]][[var=p]]10,=p * tax,=p + p * tax"
     },
     "Excel styles": {
-        "main.csvpp": "heading := [[text=bold color=DBF5EA]]\nlow := [[fontcolor=B42318 text=bold]]\n---\n![[#heading]]Item,Stock\nTea,42\nCoffee,[[#low note='Reorder soon']]3\nCocoa,[[#low]]2"
+        "main.csvpp": "heading := [[text=bold color=DBF5EA]]\nlow := [[color=#B423181A fontcolor=B42318 text=bold]]\n---\n![[#heading]]Item,Stock\nTea,42\nCoffee,[[#low note='Reorder soon']]3\nCocoa,[[#low]]2"
     },
     "Modules": {
         "main.csvpp": "use rates\n---\nItem,Units,Cost\nCoffee,12,=B2 * rate\nTea,8,=B3 * rate",

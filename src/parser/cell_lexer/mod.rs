@@ -225,40 +225,7 @@ impl<'a> CellLexer<'a> {
     }
 
     fn take_color(&mut self) -> ParseResult<TokenMatch> {
-        let mut matched_alphas = 0;
-        let mut saw_hash = false;
-        let mut matched = String::new();
-
-        self.take_whitespace();
-
-        for c in self.input.chars() {
-            if c == '#' && !saw_hash {
-                saw_hash = true;
-                matched.push(c);
-            } else if c.is_alphanumeric() {
-                if matched_alphas > 6 {
-                    return Err(
-                        self.unknown_string(format!("Unexpected RGB color character: '{c}'"))
-                    );
-                }
-
-                matched.push(c);
-                matched_alphas += 1;
-            } else {
-                // either we're done or it's a syntax error
-                if matched_alphas == 3 || matched_alphas == 6 {
-                    break;
-                }
-
-                return Err(
-                    self.unknown_string(format!("Invalid character when parsing RGB color: '{c}'"))
-                );
-            }
-        }
-
-        let token_match = self.match_token(Token::Color, &matched);
-        self.move_input(matched.len());
-        Ok(token_match)
+        self.take_while(Token::Color, |c| c == '#' || c.is_ascii_alphanumeric())
     }
 
     fn take_string(&mut self) -> ParseResult<TokenMatch> {

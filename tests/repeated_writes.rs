@@ -167,3 +167,29 @@ fn malformed_input_leaves_the_destination_intact() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("Unterminated quoted field"));
     assert_eq!(fs::read_to_string(dest).unwrap(), "keep");
 }
+
+#[test]
+fn alpha_colors_use_the_final_cell_fill_after_caching() {
+    let p = Project::new("shade := [[color=#F008 fontcolor=00000080 border=all bordercolor=#00f0]]\n---\n![[#shade]]First,[[color=#000]]Second");
+    assert_eq!(p.csv(&[]), "First,Second\n");
+    p.compile("out.xlsx", &[]);
+    let book = umya_spreadsheet::reader::xlsx::read(p.0.join("out.xlsx")).unwrap();
+    let sheet = book.sheet_by_name("main").unwrap();
+    let first = sheet.style("A1");
+    assert_eq!(first.background_color().unwrap().argb_str(), "FFFF7777");
+    assert_eq!(first.font().unwrap().color().argb_str(), "FF7F3B3B");
+    assert_eq!(
+        first
+            .borders()
+            .unwrap()
+            .left_border()
+            .color()
+            .unwrap()
+            .argb_str(),
+        "FFFF7777"
+    );
+    assert_eq!(
+        sheet.style("B1").font().unwrap().color().argb_str(),
+        "FF000000"
+    );
+}

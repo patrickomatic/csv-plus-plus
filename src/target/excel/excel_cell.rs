@@ -68,7 +68,7 @@ impl From<NumberFormat> for umya_spreadsheet::NumberingFormat {
 impl From<Rgb> for umya_spreadsheet::Color {
     fn from(value: Rgb) -> Self {
         let mut color = umya_spreadsheet::Color::default();
-        color.set_argb([255, value.r, value.g, value.b]);
+        color.set_argb([value.a, value.r, value.g, value.b]);
         color
     }
 }
@@ -101,7 +101,7 @@ impl ExcelCell<'_> {
     }
 
     fn set_background_color(&self, s: &mut umya_spreadsheet::Style) {
-        if let Some(c) = self.0.color.clone() {
+        if let Some(c) = self.0.background_color() {
             s.set_background_color(c.to_argb());
         }
     }
@@ -111,7 +111,10 @@ impl ExcelCell<'_> {
             return;
         }
 
-        let border_style: umya_spreadsheet::Border = self.0.border_style.into();
+        let mut border_style: umya_spreadsheet::Border = self.0.border_style.into();
+        if let Some(color) = self.0.foreground_color(self.0.border_color.as_ref()) {
+            border_style.set_color(color.into());
+        }
 
         let b = s.borders_mut();
         if self.0.side_has_border(BorderSide::Left) {
@@ -150,7 +153,7 @@ impl ExcelCell<'_> {
             font.set_name(ff);
         }
 
-        if let Some(fc) = self.0.font_color.clone() {
+        if let Some(fc) = self.0.foreground_color(self.0.font_color.as_ref()) {
             font.set_color(fc.into());
         }
 
@@ -236,7 +239,7 @@ mod tests {
 
     #[test]
     fn into_rgb_color() {
-        let rgb = Rgb { r: 255, g: 0, b: 0 };
+        let rgb = Rgb::new(255, 0, 0);
         let color: umya_spreadsheet::Color = rgb.into();
 
         assert_eq!(color.argb_str(), "FFFF0000");

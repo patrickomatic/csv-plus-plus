@@ -42,6 +42,32 @@ CSV output keeps the values and formulas and drops the formatting.
 - Styles accept colors, font settings, text effects, borders, alignment, wrapping and number formats. Put `var`, `fill`, `lock`, `note` and `validate` directly on the row or cell where they apply.
 - Style names are case-sensitive and local to the file. Define each name once. Combine styles where you use them.
 
+### Colors and opacity
+
+Use hex colors for `color` (fill), `fontcolor` and `bordercolor`. The leading `#` is optional.
+Append an alpha channel to control opacity.
+
+| Format | Example | Result |
+| --- | --- | --- |
+| RGB or RRGGBB | `#F00` or `FF0000` | Opaque red |
+| RGBA | `#F008` | Red with opacity `88` (about 53%) |
+| RRGGBBAA | `#FF000080` | Red with opacity `80` (about 50%) |
+
+Alpha runs from `00` (transparent) to `FF` (opaque). Shorthand doubles each digit, so
+`#F008` means `#FF000088`.
+
+```csvpp
+low := [[color=#B423181A fontcolor=B42318 border=bottom bordercolor=B4231880]]
+---
+Item,Stock
+Coffee,[[#low]]3
+```
+
+Excel and Google Sheets have limited support for transparency in cell styles.
+csv++ blends the fill over white, then blends the font and borders over the resulting fill.
+It saves solid colors, so changing the background in the spreadsheet later won't recompute the blend.
+Transparent text still leaves the cell value accessible.
+
 ### All Options
 
 #### border = all | top | bottom | left | right
@@ -53,7 +79,7 @@ multiple borders.
 
 
 #### bordercolor = HEX\_COLOR
-The color of the border, where `HEX_COLOR` is a 6-character hex color code.
+The color of the border, using a [hex color with optional opacity](#colors-and-opacity).
 
 ##### Alias
 `bc = HEX_COLOR`
@@ -67,7 +93,7 @@ The style of the border. `solid` is the default if a border is set and it is not
 
 
 #### color = HEX\_COLOR
-The color of the cell, where `HEX_COLOR` is a 6-character hex color code.
+The color of the cell, using a [hex color with optional opacity](#colors-and-opacity).
 
 ##### Alias
 `c = HEX_COLOR`
@@ -82,7 +108,7 @@ Duplicate the row `AMOUNT` times.  If `AMOUNT` is not supplied, the row will be 
 
 
 #### fontcolor = HEX\_COLOR
-The color of the font, where `HEX_COLOR` is a 6-character hex color code.
+The color of the font, using a [hex color with optional opacity](#colors-and-opacity).
 
 ##### Alias
 `fc = HEX_COLOR`

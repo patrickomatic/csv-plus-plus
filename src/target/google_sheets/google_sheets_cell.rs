@@ -42,9 +42,9 @@ macro_rules! validate_str {
     };
 }
 
-fn color_style(rgb: Option<&Rgb>) -> Option<api::ColorStyle> {
+fn color_style(rgb: Option<Rgb>) -> Option<api::ColorStyle> {
     if let Some(rgb) = rgb {
-        let (r, g, b): (f32, f32, f32) = rgb.into();
+        let (r, g, b): (f32, f32, f32) = (&rgb).into();
 
         Some(api::ColorStyle {
             rgb_color: Some(api::Color {
@@ -63,7 +63,7 @@ fn color_style(rgb: Option<&Rgb>) -> Option<api::ColorStyle> {
 impl GoogleSheetsCell<'_> {
     pub(super) fn cell_format(&self) -> api::CellFormat {
         let borders = self.borders();
-        let background_color_style = color_style(self.0.color.as_ref());
+        let background_color_style = color_style(self.0.background_color());
         let horizontal_alignment = self.horizontal_alignment();
         let number_format = self.number_format();
         let text_format = self.text_format();
@@ -188,7 +188,7 @@ impl GoogleSheetsCell<'_> {
 
     fn border(&self) -> api::Border {
         api::Border {
-            color_style: color_style(self.0.border_color.as_ref()),
+            color_style: color_style(self.0.foreground_color(self.0.border_color.as_ref())),
             style: Some(self.border_style()),
             ..Default::default()
         }
@@ -236,7 +236,8 @@ impl GoogleSheetsCell<'_> {
         let bold = self.format_as_option(TextFormat::Bold);
         let font_family = self.0.font_family.clone();
         let font_size = self.0.font_size.map(i32::from);
-        let foreground_color_style = color_style(self.0.font_color.as_ref());
+        let foreground_color_style =
+            color_style(self.0.foreground_color(self.0.font_color.as_ref()));
         let italic = self.format_as_option(TextFormat::Italic);
         let strikethrough = self.format_as_option(TextFormat::Strikethrough);
         let underline = self.format_as_option(TextFormat::Underline);
@@ -288,6 +289,27 @@ impl GoogleSheetsCell<'_> {
 mod tests {
     use super::*;
     use crate::test_utils::*;
+
+    #[test]
+    fn transparent_ink_uses_the_rendered_fill() {
+        let mut cell = Cell::new(build_field("", (0, 0)));
+        cell.color = Some(Rgb::try_from(build_cell_token_match("#F008")).unwrap());
+        cell.font_color = Some(Rgb::try_from(build_cell_token_match("#0000")).unwrap());
+        let format = GoogleSheetsCell(&cell).cell_format();
+        let fill = format.background_color_style.unwrap().rgb_color.unwrap();
+        let ink = format
+            .text_format
+            .unwrap()
+            .foreground_color_style
+            .unwrap()
+            .rgb_color
+            .unwrap();
+        assert_eq!(fill.alpha, None);
+        assert_eq!(fill.red, Some(1.0));
+        assert_eq!(fill.green, Some(119.0 / 255.0));
+        assert_eq!(ink.green, fill.green);
+        assert_eq!(ink.red, fill.red);
+    }
 
     #[test]
     fn cell_format() {

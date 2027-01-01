@@ -26,6 +26,7 @@ mod tests {
     #[test]
     fn from_rgb_tuple() {
         let rgb = &Rgb {
+            a: 255,
             r: 0,
             g: 255,
             b: 170,

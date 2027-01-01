@@ -17,7 +17,7 @@ use std::{fs, path};
 
 mod display;
 
-const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v3\0";
+const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v4\0";
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Module {

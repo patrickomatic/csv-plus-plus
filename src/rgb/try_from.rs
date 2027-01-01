@@ -2,52 +2,33 @@ use super::Rgb;
 use crate::error::{BadInput, ParseError, ParseResult};
 use crate::parser::cell_lexer::TokenMatch;
 
-fn string_to_hex(
-    hex_code: &str,
-    double_it: bool,
-) -> std::result::Result<u8, std::num::ParseIntError> {
-    let hex_string = if double_it {
-        hex_code.repeat(2)
-    } else {
-        hex_code.to_string()
-    };
-
-    u8::from_str_radix(&hex_string, 16)
-}
-
-fn parse_str(str_match: &str) -> std::result::Result<(u8, u8, u8), std::num::ParseIntError> {
-    if str_match.len() == 6 {
-        Ok((
-            string_to_hex(&str_match[..2], false)?,
-            string_to_hex(&str_match[2..4], false)?,
-            string_to_hex(&str_match[4..6], false)?,
-        ))
-    } else {
-        Ok((
-            string_to_hex(&str_match[..1], true)?,
-            string_to_hex(&str_match[1..2], true)?,
-            string_to_hex(&str_match[2..3], true)?,
-        ))
-    }
-}
-
 impl TryFrom<TokenMatch> for Rgb {
     type Error = ParseError;
 
     fn try_from(input: TokenMatch) -> ParseResult<Self> {
-        let str_match = input.str_match.clone();
-        let start_at = usize::from(str_match.starts_with('#'));
-        let input_len = str_match.len() - start_at;
-
-        if input_len == 3 || input_len == 6 {
-            let (r, g, b) = parse_str(&str_match[start_at..])
-                .map_err(|e| input.into_parse_error(format!("Error parsing hex string: {e}")))?;
-            Ok(Rgb::new(r, g, b))
-        } else {
-            Err(input.into_parse_error(
-                "must be a 3 or 6-character RGB string, optionally prefixed with '#'",
-            ))
+        let hex = input
+            .str_match
+            .strip_prefix('#')
+            .unwrap_or(&input.str_match);
+        if !matches!(hex.len(), 3 | 4 | 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(input.into_parse_error(
+                "Expected RGB, RGBA, RRGGBB or RRGGBBAA hex digits, optionally prefixed with '#'",
+            ));
         }
+        let mut rgba = String::with_capacity(8);
+        for digit in hex.chars() {
+            rgba.push(digit);
+            if hex.len() <= 4 {
+                rgba.push(digit);
+            }
+        }
+        if rgba.len() == 6 {
+            rgba.push_str("FF");
+        }
+        let [r, g, b, a] = u32::from_str_radix(&rgba, 16)
+            .map_err(|e| input.into_parse_error(format!("Error parsing hex string: {e}")))?
+            .to_be_bytes();
+        Ok(Self { r, g, b, a })
     }
 }
 
@@ -55,6 +36,38 @@ impl TryFrom<TokenMatch> for Rgb {
 mod tests {
     use super::*;
     use crate::test_utils::*;
+
+    #[test]
+    fn alpha_is_last_and_opaque_by_default() {
+        for (input, expected) in [
+            ("#abc8", "#AABBCC88"),
+            ("abc0", "#AABBCC00"),
+            ("0b33f080", "#0B33F080"),
+            ("#0B33F0FF", "#0B33F0"),
+            ("#0B33F0", "#0B33F0"),
+        ] {
+            let color = Rgb::try_from(build_cell_token_match(input)).unwrap();
+            assert_eq!(color.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn malformed_colors_return_errors() {
+        for input in [
+            "#12",
+            "12345",
+            "1234567",
+            "123456789",
+            "#000G",
+            "00#11",
+            "éab",
+        ] {
+            assert!(
+                Rgb::try_from(build_cell_token_match(input)).is_err(),
+                "{input}"
+            );
+        }
+    }
 
     #[test]
     fn try_from_7_chars() {
