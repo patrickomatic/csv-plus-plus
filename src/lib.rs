@@ -34,6 +34,8 @@ mod scope;
 mod source_code;
 mod spreadsheet;
 mod target;
+#[cfg(feature = "wasm")]
+mod wasm;
 
 pub(crate) use cell::Cell;
 pub use cli_args::CliArgs;

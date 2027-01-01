@@ -27,6 +27,7 @@ pub(super) struct ModuleLoader {
     failed: Failed,
     loaded: Loaded,
     loader_root: path::PathBuf,
+    sources: Option<collections::HashMap<path::PathBuf, String>>,
     main_module: Module,
     use_cache: bool,
 }
@@ -57,12 +58,22 @@ impl ModuleLoader {
         relative_to: P,
         use_cache: bool,
     ) -> Result<Module> {
+        Self::load_project(main_module, relative_to.into(), use_cache, None)
+    }
+
+    pub(crate) fn load_project(
+        main_module: Module,
+        loader_root: path::PathBuf,
+        use_cache: bool,
+        sources: Option<collections::HashMap<path::PathBuf, String>>,
+    ) -> Result<Module> {
         let mut module_loader = Self {
             attempted: sync::Arc::default(),
             failed: sync::Arc::default(),
             loaded: sync::Arc::default(),
             main_module,
-            loader_root: relative_to.into(),
+            loader_root,
+            sources,
             use_cache,
         };
         module_loader.load(&module_loader.main_module)?;
@@ -215,6 +226,14 @@ impl ModuleLoader {
             }
         }
 
+        // Browser projects use only the supplied sources, without OS threads.
+        if self.sources.is_some() {
+            for module_path in to_attempt {
+                self.load_module(module_path, &module.module_path)?;
+            }
+            return Ok(());
+        }
+
         // now a thread for each module to load and they'll recurse back to this function if they
         // in turn have modules to load
         thread::scope(|s| {
@@ -247,7 +266,23 @@ impl ModuleLoader {
         } else {
             Module::load_from_source_from_filename
         };
-        let load_result = load(module_path.clone(), filename, delimiter);
+        let load_result = if let Some(sources) = &self.sources {
+            let source = sources
+                .get(&filename)
+                .ok_or_else(|| Error::SourceCodeError {
+                    filename: filename.clone(),
+                    message: format!("Missing module file {}", filename.display()),
+                });
+            source.and_then(|text| {
+                Module::parse(
+                    module_path.clone(),
+                    crate::SourceCode::new(text, filename),
+                    delimiter,
+                )
+            })
+        } else {
+            load(module_path.clone(), filename, delimiter)
+        };
 
         match load_result {
             Ok(loaded_module) => {

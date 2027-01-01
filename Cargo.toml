@@ -29,7 +29,22 @@ edition = "2021"
 [lints]
 workspace = true
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["cli", "google-sheets"]
+cli = []
+google-sheets = ["dep:google-drive3", "dep:google-sheets4", "dep:home", "dep:hyper-rustls", "dep:rustls", "dep:tokio", "dep:yup-oauth2", "dep:serde_json"]
+wasm = ["dep:wasm-bindgen", "dep:serde_json"]
+
+[[bin]]
+name = "csvpp"
+path = "src/main.rs"
+required-features = ["cli"]
+
 [dependencies]
+wasm-bindgen = { version = "=0.2.132", optional = true }
 a1 = { workspace = true }
 chrono = { version = "^0.4.31", features = ["serde"] }
 clap = { version = "^4", features = ["derive"] }
@@ -37,22 +52,22 @@ colored = "^3.1"
 csv = "1"
 csvp = { version = "^0.2.1", path = "./csvp" }
 env_logger = "^0.11"
-google-drive3 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"] }
-google-sheets4 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"] }
-home = "^0.5"
-hyper-rustls = { version = "^0.27.11", default-features = false, features = ["http1"] }
+google-drive3 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"], optional = true }
+google-sheets4 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"], optional = true }
+home = { version = "^0.5", optional = true }
+hyper-rustls = { version = "^0.27.11", default-features = false, features = ["http1"], optional = true }
 log = "^0.4"
 petgraph = "^0.8"
 postcard = { version = "^1.1", features = ["use-std"] }
 rayon = "^1.8"
 regex = "^1.10"
-rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"], optional = true }
 semver = "^1"
 serde = { workspace = true }
-serde_json = "^1"
-tokio = { version = "^1.35", features = ["rt"] }
+serde_json = { version = "^1", optional = true }
+tokio = { version = "^1.35", features = ["rt"], optional = true }
 umya-spreadsheet = "4.0.0-beta.1"
-yup-oauth2 = { version = "^12", default-features = false, features = ["hyper-rustls", "aws-lc-rs", "service-account"] }
+yup-oauth2 = { version = "^12", default-features = false, features = ["hyper-rustls", "aws-lc-rs", "service-account"], optional = true }
 
 [dev-dependencies]
 criterion = { version = "^0.8", features = ["html_reports"] }
@@ -62,3 +77,9 @@ rand = "^0.10"
 [[bench]]
 name = "eval_fill"
 harness = false
+
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1

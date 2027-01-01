@@ -1,0 +1,121 @@
+:host {
+    display: block;
+    container-type: inline-size;
+    margin-block: 22px 34px;
+    font: 14px/1.5 system-ui, sans-serif;
+    color-scheme: light;
+    color: #20323c;
+    --rule: #d6e0e0;
+    --ink: #122b35;
+    --mint: #81e9c3;
+    --green: #08694f;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+section {
+    background: #fff;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 5px 18px #0d27320e;
+}
+header, footer, .files, .views, .downloads, nav, label, #state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+header, footer { padding: 12px 14px; flex-wrap: wrap; }
+header { gap: 12px 18px; border-bottom: 1px solid var(--rule); }
+label, #state { font-weight: 550; font-size: 13px; }
+button, select {
+    font: 550 13px/1.4 system-ui, sans-serif;
+    color: inherit;
+    cursor: pointer;
+    border: 1px solid var(--rule);
+    background: white;
+    border-radius: 6px;
+    padding: 7px 11px;
+    min-height: 34px;
+    white-space: nowrap;
+}
+button:hover:not(:disabled), select:hover { background: #edf6f3; }
+button:disabled { opacity: .55; cursor: wait; }
+button:focus-visible, select:focus-visible, .preview:focus-visible {
+    outline: 2px solid #1789c6;
+    outline-offset: -2px;
+}
+#reset { margin-left: auto; border-color: transparent; color: #456069; }
+.panels { display: grid; grid-template-columns: 53% 47%; }
+.source, .output { min-width: 0; }
+.source { background: var(--ink); color: #f2fbfb; }
+.files, .views { height: 46px; padding-inline: 10px; gap: 4px; }
+.files { background: #0b202b; }
+nav { overflow-x: auto; gap: 3px; scrollbar-width: thin; }
+.files button, .views button { border: 0; padding: 6px 9px; background: transparent; min-height: 30px; }
+.files button { font: 12px var(--mono); color: #b7cccf; }
+.files button[aria-pressed=true], .files button:hover:not(:disabled) { color: var(--mint); background: #1d4049; }
+#add { margin-left: auto; font: 550 13px system-ui; }
+.editor { display: flex; height: 268px; }
+.numbers, textarea, pre {
+    font: 13px/24px var(--mono);
+    white-space: pre;
+    tab-size: 4;
+    margin: 0;
+}
+textarea {
+    resize: none;
+    width: 100%;
+    min-width: 0;
+    padding: 14px 12px 14px 8px;
+    color: inherit;
+    caret-color: var(--mint);
+    background: transparent;
+    border: 0;
+}
+textarea:focus { outline: 2px solid #58b79c; outline-offset: -2px; }
+textarea::selection { background: #246859; }
+.numbers {
+    overflow: hidden;
+    padding: 14px 6px 14px 12px;
+    min-width: 32px;
+    color: #8aadb6;
+    text-align: right;
+    user-select: none;
+}
+.views { border-bottom: 1px solid var(--rule); }
+.views button[aria-pressed=true] { color: var(--green); background: #def4eb; }
+#size { margin-left: auto; font-size: 12px; color: #53676e; }
+.preview { height: 268px; overflow: auto; }
+pre { padding: 12px; }
+.error { color: #9f312d; background: #fff4f1; white-space: pre-wrap; overflow-wrap: anywhere; }
+table { border-spacing: 0; width: 100%; text-align: left; font-size: 13px; }
+th, td {
+    padding: 7px 10px;
+    border: solid var(--rule);
+    border-width: 0 1px 1px 0;
+    white-space: pre;
+}
+th { background: #f0f5f5; color: #50626b; font: 500 12px/18px var(--mono); text-align: center; }
+thead th { position: sticky; top: 0; }
+th:first-child { width: 32px; position: sticky; left: 0; }
+thead th:first-child { z-index: 1; }
+td:last-child, th:last-child { border-right: 0; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.formula { font: 12px var(--mono); color: var(--green); background: #f2fbf7; }
+footer { border-top: 1px solid var(--rule); justify-content: space-between; gap: 12px; }
+#state { color: #425b63; font-size: 12px; }
+#state::before { content: ""; background: #d29a2f; width: 8px; height: 8px; border-radius: 50%; }
+#state.ready::before { background: #0d9672; }
+#state.failed::before { background: #d94a3c; }
+#saveExcel { background: var(--green); border-color: var(--green); color: white; }
+#saveExcel:hover:not(:disabled) { background: #07553f; }
+@container (max-width: 650px) {
+    .panels { grid-template-columns: 100%; }
+    .editor { height: 222px; }
+    .preview { height: 224px; }
+    header, footer { gap: 8px; padding: 10px; }
+    label { display: grid; gap: 2px; font-size: 12px; }
+    #reset { align-self: end; }
+    button, select { padding: 6px; }
+    .downloads { flex-wrap: wrap; }
+}

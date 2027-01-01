@@ -1,6 +1,6 @@
 //! # Output
 //!
-use crate::target::{Csv, Excel, GoogleSheets, OpenDocument};
+use crate::target::{Csv, Excel, OpenDocument};
 use crate::{CompilationTarget, Compiler, Error, Result};
 use std::path;
 
@@ -25,7 +25,16 @@ impl Output {
         Ok(match self {
             Self::Csv(path) => Box::new(Csv::new(compiler, path)),
             Self::Excel(path) => Box::new(Excel::new(compiler, path)),
-            Self::GoogleSheets(sheet_id) => Box::new(GoogleSheets::new(compiler, sheet_id)?),
+            #[cfg(feature = "google-sheets")]
+            Self::GoogleSheets(sheet_id) => {
+                Box::new(crate::target::GoogleSheets::new(compiler, sheet_id)?)
+            }
+            #[cfg(not(feature = "google-sheets"))]
+            Self::GoogleSheets(_) => {
+                return Err(Error::InitError(
+                    "Google Sheets support is disabled in this build".into(),
+                ))
+            }
             Self::OpenDocument(path) => Box::new(OpenDocument::new(compiler, path)),
         })
     }

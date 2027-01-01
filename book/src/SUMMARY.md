@@ -2,6 +2,7 @@
 
 [Introduction](README.md)
 
+- [Playground](playground.md)
 - [Installation](./installation.md)
 - [Language Reference](language_reference/README.md)
     - [File Structure](language_reference/file_structure.md)

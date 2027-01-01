@@ -46,8 +46,17 @@ jobs:
       - name: Setup mdbook
         uses: peaceiris/actions-mdbook@v2
 
+      - name: Cache wasm-bindgen CLI
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-0.2.132
+
       - name: Build With mdbook
         run: make -C book/
+
+      - name: Test browser compiler bindings
+        run: node book/test-wasm.mjs
 
       - name: Upload artifact
         id: deployment

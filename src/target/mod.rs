@@ -3,11 +3,13 @@ use crate::{Cell, Config, Module, Result};
 mod csv;
 mod excel;
 mod file_backer_upper;
+#[cfg(feature = "google-sheets")]
 mod google_sheets;
 mod open_document;
 
 pub(crate) use crate::target::csv::Csv;
 pub(crate) use excel::Excel;
+#[cfg(feature = "google-sheets")]
 pub(crate) use google_sheets::GoogleSheets;
 pub(crate) use open_document::OpenDocument;
 

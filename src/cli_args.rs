@@ -1,6 +1,6 @@
 use std::path;
 
-fn parse_delimiter(value: &str) -> Result<char, &'static str> {
+pub(crate) fn parse_delimiter(value: &str) -> Result<char, &'static str> {
     match value {
         r"\t" => Ok('\t'),
         "\"" | "\r" | "\n" | "#" | "\\" => Err("this character is reserved by csv++"),

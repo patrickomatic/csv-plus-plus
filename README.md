@@ -148,6 +148,7 @@ For a full list of formatting features, take a look at the [user guide](https://
 
 ### Additional Reading
 
+* [Browser playground](https://patrickomatic.github.io/csv-plus-plus/playground.html)
 * [User Guide](https://patrickomatic.github.io/csv-plus-plus/)
 * [Installation](https://patrickomatic.github.io/csv-plus-plus/installation.html)
 * [Examples](https://github.com/patrickomatic/csvpp-examples)

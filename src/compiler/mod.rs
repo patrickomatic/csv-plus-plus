@@ -82,7 +82,7 @@ impl Compiler {
         self.output.clone().into_error(message)
     }
 
-    fn eval(&self, main: Module) -> Result<Module> {
+    pub(crate) fn eval(&self, main: Module) -> Result<Module> {
         debug!("Evaluating main module");
 
         main.eval_fills()?

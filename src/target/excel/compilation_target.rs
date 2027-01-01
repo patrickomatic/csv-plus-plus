@@ -12,13 +12,7 @@ impl CompilationTarget for Excel<'_> {
     fn write(&self, module: &Module) -> Result<()> {
         let mut spreadsheet = self.open_spreadsheet()?;
 
-        self.create_worksheet(&mut spreadsheet)?;
-
-        // TODO: it would be nice to just return the worksheet rather than having a separate method
-        // to get it but I couldn't get the mutable references to work out.
-        let worksheet = self.get_worksheet_mut(&mut spreadsheet)?;
-
-        self.build_worksheet(module, worksheet)?;
+        self.populate(module, &mut spreadsheet)?;
 
         u::writer::xlsx::write(&spreadsheet, self.path.clone()).map_err(|e| {
             self.compiler.output_error(format!(
@@ -28,6 +22,15 @@ impl CompilationTarget for Excel<'_> {
         })?;
 
         Ok(())
+    }
+}
+
+impl Excel<'_> {
+    pub(crate) fn populate(&self, module: &Module, spreadsheet: &mut u::Workbook) -> Result<()> {
+        self.create_worksheet(spreadsheet)?;
+
+        let worksheet = self.get_worksheet_mut(spreadsheet)?;
+        self.build_worksheet(module, worksheet)
     }
 }
 

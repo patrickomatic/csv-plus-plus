@@ -744,6 +744,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "umya-spreadsheet",
+ "wasm-bindgen",
  "yup-oauth2",
 ]
 

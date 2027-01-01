@@ -125,7 +125,15 @@ impl Module {
     ) -> Result<Self> {
         info!("Loading {module_path} from source: {}", filename.display());
 
-        let source_code = ArcSourceCode::new(SourceCode::try_from(filename)?);
+        Self::parse(module_path, SourceCode::try_from(filename)?, delimiter)
+    }
+
+    pub(crate) fn parse(
+        module_path: ModulePath,
+        source: SourceCode,
+        delimiter: char,
+    ) -> Result<Self> {
+        let source_code = ArcSourceCode::new(source);
 
         let (scope, required_modules) = if let Some(scope_source) = &source_code.code_section {
             CodeSectionParser::parse(scope_source, source_code.clone())?

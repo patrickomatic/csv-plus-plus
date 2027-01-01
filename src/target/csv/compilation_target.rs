@@ -10,6 +10,25 @@ impl CompilationTarget for Csv<'_> {
     fn write(&self, module: &Module) -> Result<()> {
         let existing_values = Self::read(&self.path, &self.compiler.output)?;
 
+        let writer = csv::WriterBuilder::new()
+            .flexible(true)
+            .from_path(&self.path)
+            .map_err(|e| {
+                self.compiler
+                    .output_error(format!("Unable to open output file for writing: {e:?}"))
+            })?;
+
+        self.write_rows(module, &existing_values, writer)
+    }
+}
+
+impl Csv<'_> {
+    pub(crate) fn write_rows<W: std::io::Write>(
+        &self,
+        module: &Module,
+        existing_values: &crate::target::ExistingValues<String>,
+        mut writer: csv::Writer<W>,
+    ) -> Result<()> {
         let config = &self.compiler.config;
         let (x, y) = config.offsets()?;
         let existing = &existing_values.cells;
@@ -21,14 +40,6 @@ impl CompilationTarget for Csv<'_> {
             width = width.max(existing.iter().map(Vec::len).max().unwrap_or_default());
             height = height.max(existing.len());
         }
-        let mut writer = csv::WriterBuilder::new()
-            .flexible(true)
-            .from_path(&self.path)
-            .map_err(|e| {
-                self.compiler
-                    .output_error(format!("Unable to open output file for writing: {e:?}"))
-            })?;
-
         for index in 0..height {
             let old = existing.get(index).map_or(&[][..], Vec::as_slice);
             let new = index.checked_sub(y).and_then(|i| rows.get(i));
