@@ -6,6 +6,10 @@ use std::sync;
 pub(crate) struct ArcSourceCode(sync::Arc<SourceCode>);
 
 impl ArcSourceCode {
+    pub(crate) fn get_mut(&mut self) -> Option<&mut SourceCode> {
+        sync::Arc::get_mut(&mut self.0)
+    }
+
     pub(crate) fn new(inner: SourceCode) -> Self {
         Self(sync::Arc::new(inner))
     }

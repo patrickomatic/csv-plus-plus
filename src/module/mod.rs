@@ -82,10 +82,10 @@ impl Module {
     }
 
     fn load_from_object_code_from_filename(
-        mut filename: path::PathBuf,
+        source_filename: path::PathBuf,
         delimiter: char,
     ) -> Option<Self> {
-        filename.set_extension("csvpo");
+        let filename = source_filename.with_extension("csvpo");
 
         if !filename.exists() {
             return None;
@@ -104,7 +104,7 @@ impl Module {
             return None;
         };
 
-        let Ok(loaded_module) = postcard::from_bytes::<Self>(encoded) else {
+        let Ok(mut loaded_module) = postcard::from_bytes::<Self>(encoded) else {
             // if we fail to load the old object file just warn about it and move on.  for whatever
             // reason (written by an old version) it's not compatible with our current version
             warn!(
@@ -114,7 +114,14 @@ impl Module {
             return None;
         };
 
-        (loaded_module.delimiter == delimiter).then_some(loaded_module)
+        if loaded_module.delimiter != delimiter {
+            return None;
+        }
+
+        // The cached path may be relative to another working directory.
+        // Use the current lookup path for freshness checks and subsequent writes.
+        loaded_module.source_code.get_mut()?.filename = source_filename;
+        Some(loaded_module)
     }
 
     // TODO: I would love to cut down on all these load_from_* functions
