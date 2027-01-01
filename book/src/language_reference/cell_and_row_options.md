@@ -19,6 +19,29 @@ specifying formatting or various other options to the cell.  Additionally a row 
 which will apply to all cells in the row.
 
 
+### Named styles
+
+Define a style on one line in the code section, then use `#name` inside cell or row options.
+For example, you can give the header row a background color and highlight low stock counts.
+
+```csvpp
+heading := [[text=bold color=DBF5EA]]
+low := [[fontcolor=B42318 text=bold]]
+---
+![[#heading]]Item,Stock
+Tea,42
+Coffee,[[#low note='Reorder soon']]3
+Cocoa,[[#low fontsize=14]]2
+```
+
+Try the **Excel styles** example in the playground and download the Excel file to see the formatting.
+CSV output keeps the values and formulas and drops the formatting.
+
+- Use `![[#heading]]` for a whole row or `[[#heading]]` for one cell. A line starting with `#` is still a comment.
+- Options apply from left to right. For example, `[[#heading #low fontsize=14]]` combines two styles and sets the font size last. Text effects and border sides accumulate. Cells inherit the row's formatting first.
+- Styles accept colors, font settings, text effects, borders, alignment, wrapping and number formats. Put `var`, `fill`, `lock`, `note` and `validate` directly on the row or cell where they apply.
+- Style names are case-sensitive and local to the file. Define each name once. Combine styles where you use them.
+
 ### All Options
 
 #### border = all | top | bottom | left | right

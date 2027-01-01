@@ -3,15 +3,14 @@
 mod validate;
 
 use super::cell_lexer::{CellLexer, Token, TokenMatch};
-use crate::cell_options::{
-    BorderSide, BorderStyle, Fill, HorizontalAlign, NumberFormat, TextFormat, TextWrap,
-    VerticalAlign,
-};
+use super::style::{Formatting, Styles};
+use crate::cell_options::Fill;
 use crate::error::{BadInput, ParseResult, Result};
-use crate::{deprecated_feature, ArcSourceCode, Cell, Rgb, Row};
+use crate::{deprecated_feature, ArcSourceCode, Cell, Row};
 use csvp::Field;
 
 pub(crate) struct CellParser<'a, 'b: 'a> {
+    styles: &'a Styles,
     cell: Cell,
     is_row_options: bool,
     /// We re-use the lexer in some contexts so take a reference to an existing one (with it's own
@@ -65,9 +64,10 @@ where
         field: &Field,
         row: &'b mut Row,
         source_code: ArcSourceCode,
+        styles: &Styles,
     ) -> Result<Cell> {
         let address = field.address;
-        Self::parse_cell(field, row, source_code.clone())
+        Self::parse_cell(field, row, source_code.clone(), styles)
             .map_err(move |e| source_code.cell_syntax_error(e, address))
     }
 
@@ -75,6 +75,7 @@ where
         field: &Field,
         row: &'b mut Row,
         source_code: ArcSourceCode,
+        styles: &Styles,
     ) -> ParseResult<Cell> {
         let mut lexer = CellLexer::new(field, source_code);
         let mut parsed_cell = None;
@@ -97,6 +98,7 @@ where
             let mut parser = CellParser {
                 cell: Cell::default_from(row.clone(), field.clone()),
                 is_row_options,
+                styles,
                 lexer: &mut lexer,
                 row,
                 row_a1: field.address,
@@ -113,32 +115,6 @@ where
         cell.parsed_value = lexer.rest();
 
         Ok(cell)
-    }
-
-    fn border_option(&mut self) -> ParseResult<()> {
-        insert_option!(self, borders, {
-            BorderSide::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
-    fn border_color_option(&mut self) -> ParseResult<()> {
-        self.lexer.take_token(Token::Equals)?;
-        assign_some_option!(self, border_color, {
-            Rgb::try_from(self.lexer.take_token(Token::Color)?)?
-        })
-    }
-
-    fn border_style_option(&mut self) -> ParseResult<()> {
-        assign_option!(self, border_style, {
-            BorderStyle::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
-    fn color_option(&mut self) -> ParseResult<()> {
-        self.lexer.take_token(Token::Equals)?;
-        assign_some_option!(self, color, {
-            Rgb::try_from(self.lexer.take_token(Token::Color)?)?
-        })
     }
 
     fn fill_option(&mut self, option: TokenMatch) -> ParseResult<()> {
@@ -160,36 +136,6 @@ where
         Ok(())
     }
 
-    fn font_color_option(&mut self) -> ParseResult<()> {
-        self.lexer.take_token(Token::Equals)?;
-        assign_some_option!(self, font_color, {
-            Rgb::try_from(self.lexer.take_token(Token::Color)?)?
-        })
-    }
-
-    fn font_family_option(&mut self) -> ParseResult<()> {
-        self.lexer.take_token(Token::Equals)?;
-        assign_some_option!(self, font_family, {
-            self.lexer.take_token(Token::String)?.str_match
-        })
-    }
-
-    fn font_size_option(&mut self) -> ParseResult<()> {
-        self.lexer.take_token(Token::Equals)?;
-        assign_some_option!(self, font_size, {
-            let font_size_match = self.lexer.take_token(Token::PositiveNumber)?;
-            font_size_match.str_match.parse::<u8>().map_err(|e| {
-                font_size_match.into_parse_error(format!("Error parsing fontsize: {e}"))
-            })?
-        })
-    }
-
-    fn halign_option(&mut self) -> ParseResult<()> {
-        assign_option!(self, horizontal_align, {
-            HorizontalAlign::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
     #[allow(clippy::unnecessary_wraps)]
     fn lock(&mut self) -> ParseResult<()> {
         if self.is_row_options {
@@ -208,61 +154,52 @@ where
         })
     }
 
-    fn number_format(&mut self) -> ParseResult<()> {
-        assign_option!(self, number_format, {
-            NumberFormat::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
-    fn text_option(&mut self) -> ParseResult<()> {
-        insert_option!(self, text_formats, {
-            TextFormat::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
-    fn valign_option(&mut self) -> ParseResult<()> {
-        assign_option!(self, vertical_align, {
-            VerticalAlign::try_from(self.lexer.take_option_right_side()?)?
-        })
-    }
-
     fn var_option(&mut self) -> ParseResult<()> {
         assign_some_option!(self, var, {
             self.lexer.take_option_right_side()?.str_match
         })
     }
 
-    fn wrap_option(&mut self) -> ParseResult<()> {
-        let value = TextWrap::try_from(self.lexer.take_option_right_side()?)?;
-        if self.is_row_options {
-            self.row.text_wrap = value;
-        } else {
-            self.cell.text_wrap = value;
+    fn apply_formatting(&mut self, option: Formatting) -> ParseResult<()> {
+        match option {
+            Formatting::Border(v) => insert_option!(self, borders, v),
+            Formatting::BorderColor(v) => assign_some_option!(self, border_color, v),
+            Formatting::BorderStyle(v) => assign_option!(self, border_style, v),
+            Formatting::Color(v) => assign_some_option!(self, color, v),
+            Formatting::FontColor(v) => assign_some_option!(self, font_color, v),
+            Formatting::FontFamily(v) => assign_some_option!(self, font_family, v),
+            Formatting::FontSize(v) => assign_some_option!(self, font_size, v),
+            Formatting::Horizontal(v) => assign_option!(self, horizontal_align, v),
+            Formatting::Vertical(v) => assign_option!(self, vertical_align, v),
+            Formatting::Number(v) => assign_option!(self, number_format, v),
+            Formatting::Text(v) => insert_option!(self, text_formats, v),
+            Formatting::Wrap(v) => assign_option!(self, text_wrap, v),
         }
-        Ok(())
     }
 
     fn option(&mut self) -> ParseResult<()> {
-        let option_name = self.lexer.take_token(Token::OptionName)?;
-        match option_name.str_match.as_str() {
-            "b" | "border" => self.border_option(),
-            "bc" | "bordercolor" => self.border_color_option(),
-            "bs" | "borderstyle" => self.border_style_option(),
-            "c" | "color" => self.color_option(),
+        if self.lexer.maybe_take_hash().is_some() {
+            let name = self.lexer.take_token(Token::Identifier)?;
+            let options = self.styles.get(&name.str_match).ok_or_else(|| {
+                let message = format!("Unknown style #{}", name.str_match);
+                name.into_parse_error(message)
+            })?;
+            for option in options {
+                self.apply_formatting(option.clone())?;
+            }
+            return Ok(());
+        }
+        let name = self.lexer.take_token(Token::OptionName)?;
+        match name.str_match.as_str() {
             "dv" | "validate" => self.validate(),
-            "f" | "fill" => self.fill_option(option_name),
-            "fc" | "fontcolor" => self.font_color_option(),
-            "ff" | "fontfamily" => self.font_family_option(),
-            "fs" | "fontsize" => self.font_size_option(),
-            "ha" | "halign" => self.halign_option(),
+            "f" | "fill" => self.fill_option(name),
             "l" | "lock" => self.lock(),
             "n" | "note" => self.note(),
-            "nf" | "numberformat" => self.number_format(),
-            "t" | "text" => self.text_option(),
             "v" | "var" => self.var_option(),
-            "va" | "valign" => self.valign_option(),
-            "w" | "wrap" => self.wrap_option(),
-            _ => Err(option_name.into_parse_error("Expected a valid cell option")),
+            _ => {
+                let option = Formatting::parse(name, self.lexer)?;
+                self.apply_formatting(option)
+            }
         }
     }
 
@@ -286,10 +223,19 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cell_options::{
+        BorderSide, BorderStyle, HorizontalAlign, NumberFormat, TextFormat, VerticalAlign,
+    };
     use crate::test_utils::*;
 
     fn test_parse(input: &str, row: &mut Row) -> Cell {
-        CellParser::parse(&build_field(input, (0, 0)), row, build_source_code()).unwrap()
+        CellParser::parse(
+            &build_field(input, (0, 0)),
+            row,
+            build_source_code(),
+            &Styles::new(),
+        )
+        .unwrap()
     }
 
     #[test]

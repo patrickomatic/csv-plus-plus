@@ -135,13 +135,18 @@ impl Module {
     ) -> Result<Self> {
         let source_code = ArcSourceCode::new(source);
 
-        let (scope, required_modules) = if let Some(scope_source) = &source_code.code_section {
-            CodeSectionParser::parse(scope_source, source_code.clone())?
-        } else {
-            (Scope::default(), Vec::default())
-        };
+        let (scope, required_modules, styles) =
+            if let Some(scope_source) = &source_code.code_section {
+                CodeSectionParser::parse(scope_source, source_code.clone())?
+            } else {
+                (
+                    Scope::default(),
+                    Vec::default(),
+                    crate::parser::style::Styles::new(),
+                )
+            };
 
-        let spreadsheet = Spreadsheet::parse(&source_code, delimiter)?;
+        let spreadsheet = Spreadsheet::parse(&source_code, delimiter, &styles)?;
 
         Ok(Module {
             compiler_version: env!("CARGO_PKG_VERSION").to_string(),

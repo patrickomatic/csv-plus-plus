@@ -14,6 +14,7 @@ pub enum Token {
     OpenParen,
     Operator,
     Reference,
+    Style,
     UseModule,
     VarAssign,
 }

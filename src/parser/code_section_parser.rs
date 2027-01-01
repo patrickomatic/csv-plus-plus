@@ -17,6 +17,7 @@
 //!
 use super::ast_lexer::{AstLexer, Token, TokenMatch};
 use super::ast_parser::AstParser;
+use super::style::{parse_style, Styles};
 use crate::ast::{Ast, Node, VariableValue};
 use crate::{ArcSourceCode, ModulePath, Result, Scope};
 
@@ -33,7 +34,7 @@ impl<'a> CodeSectionParser<'a> {
     pub(crate) fn parse(
         input: &'a str,
         source_code: ArcSourceCode,
-    ) -> Result<(Scope, Vec<ModulePath>)> {
+    ) -> Result<(Scope, Vec<ModulePath>, Styles)> {
         CodeSectionParser {
             lexer: AstLexer::new(input, None, source_code.clone())
                 .map_err(|e| source_code.code_syntax_error(e))?,
@@ -42,9 +43,10 @@ impl<'a> CodeSectionParser<'a> {
         .parse_scope()
     }
 
-    fn parse_scope(&'a self) -> Result<(Scope, Vec<ModulePath>)> {
+    fn parse_scope(&'a self) -> Result<(Scope, Vec<ModulePath>, Styles)> {
         let mut scope = Scope::default();
         let mut required_modules = vec![];
+        let mut styles = Styles::new();
 
         loop {
             let next = self.lexer.next();
@@ -58,7 +60,28 @@ impl<'a> CodeSectionParser<'a> {
                     required_modules.push(self.parse_use_module()?);
                 }
                 Token::Reference => {
-                    let var_assign = self.parse_variable_assign()?;
+                    let assign = self.lexer.next();
+                    if assign.token != Token::VarAssign {
+                        return Err(
+                            assign.into_error("Expected a variable definition operator (`:=`)")
+                        );
+                    }
+                    if self.lexer.peek().token == Token::Style {
+                        let name = next.str_match;
+                        if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                            return Err(next.into_error("Invalid style name"));
+                        }
+                        if styles.contains_key(name) {
+                            return Err(next.into_error(format!("Duplicate style #{name}")));
+                        }
+                        let body = self.lexer.next();
+                        let options =
+                            parse_style(body.str_match, body.position, self.source_code.clone())
+                                .map_err(|e| self.source_code.code_syntax_error(e))?;
+                        styles.insert(name.to_owned(), options);
+                        continue;
+                    }
+                    let var_assign = self.parse_expr()?;
                     scope.define_variable(
                         next.str_match,
                         Node::var(next.str_match, VariableValue::Ast(var_assign)),
@@ -72,23 +95,12 @@ impl<'a> CodeSectionParser<'a> {
             }
         }
 
-        Ok((scope, required_modules))
+        Ok((scope, required_modules, styles))
     }
 
     /// parses `use` followed by a module name
     fn parse_use_module(&self) -> Result<ModulePath> {
         self.lexer.next().try_into()
-    }
-
-    /// parses a `:=` folloed by an `<expr>`
-    fn parse_variable_assign(&'a self) -> Result<Ast> {
-        let next = self.lexer.next();
-        // they better give us a :=
-        match next.token {
-            // consume an expression
-            Token::VarAssign => Ok(self.parse_expr()?),
-            _ => Err(next.into_error("Expected a variable definition operator (`:=`)")),
-        }
     }
 
     /// We're looking to parse a string of the form:
@@ -163,7 +175,9 @@ mod tests {
 
     fn test(input: &str) -> (Scope, Vec<ModulePath>) {
         let source_code: SourceCode = (&TestSourceCode::new("csv", input)).into();
-        CodeSectionParser::parse(input, ArcSourceCode::new(source_code)).unwrap()
+        let (scope, imports, _) =
+            CodeSectionParser::parse(input, ArcSourceCode::new(source_code)).unwrap();
+        (scope, imports)
     }
 
     #[test]

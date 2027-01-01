@@ -54,12 +54,16 @@ impl Row {
         Ok(Self { cells, ..self })
     }
 
-    pub(crate) fn parse(record_result: &[Field], source_code: &ArcSourceCode) -> Result<Self> {
+    pub(crate) fn parse(
+        record_result: &[Field],
+        source_code: &ArcSourceCode,
+        styles: &crate::parser::style::Styles,
+    ) -> Result<Self> {
         let mut row = Self::default();
         Ok(Self {
             cells: record_result
                 .iter()
-                .map(|field| Cell::parse(field, &mut row, source_code))
+                .map(|field| Cell::parse(field, &mut row, source_code, styles))
                 .collect::<Result<Vec<_>>>()?,
             ..row
         })
@@ -93,6 +97,7 @@ mod tests {
                 build_field("c", (2, 0)),
             ],
             &build_source_code(),
+            &Default::default(),
         )
         .unwrap();
 

@@ -24,6 +24,7 @@ pub(crate) struct TokenLibrary {
     pub(crate) newline: Matcher,
     pub(crate) open_paren: Matcher,
     pub(crate) operator: Matcher,
+    pub(crate) style: Matcher,
     pub(crate) reference: Matcher,
     pub(crate) use_module: Matcher,
     pub(crate) var_assign: Matcher,
@@ -53,6 +54,10 @@ impl TokenLibrary {
             fn_def: TokenMatcher::new(r"fn\s+", Token::FunctionDefinition),
             newline: TokenMatcher::new(r"\n", Token::Newline),
             open_paren: TokenMatcher::new(r"\(", Token::OpenParen),
+            style: TokenMatcher::new(
+                r"\[\[(?:'(?:\\.|[^'\\\r\n])*'|[^'\]\r\n])*\]\]",
+                Token::Style,
+            ),
             reference: TokenMatcher::new(r"[$!\w:]+[$!\w:.]?", Token::Reference),
             use_module: TokenMatcher::new(r"use", Token::UseModule),
             var_assign: TokenMatcher::new(r":=", Token::VarAssign),

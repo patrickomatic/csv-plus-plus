@@ -97,6 +97,10 @@ impl<'a> CellLexer<'a> {
         )
     }
 
+    pub(super) fn maybe_take_hash(&mut self) -> Option<TokenMatch> {
+        self.maybe_take(Token::Hash, "#")
+    }
+
     pub(super) fn maybe_take_slash(&mut self) -> Option<TokenMatch> {
         self.maybe_take(Token::Slash, "/")
     }
@@ -136,6 +140,7 @@ impl<'a> CellLexer<'a> {
             Token::OpenParenthesis => self.take(token, "("),
             Token::PositiveNumber => self.take_while(token, |ch| ch.is_ascii_digit()),
             Token::String => self.take_string(),
+            Token::Hash => self.take(token, "#"),
             Token::Slash => self.take(token, "/"),
             Token::StartCellOptions => self.take(token, "[["),
             Token::StartRowOptions => self.take(token, "![["),
@@ -280,7 +285,7 @@ impl<'a> CellLexer<'a> {
         for c in self.input.chars() {
             // due to escaping rules, we don't always put what we consume on `matched`.  so we need
             // to keep track of it separately
-            consumed += 1;
+            consumed += c.len_utf8();
 
             if start_quote {
                 if escape_mode {

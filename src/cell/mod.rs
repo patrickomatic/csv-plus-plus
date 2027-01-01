@@ -73,8 +73,13 @@ impl Cell {
         }
     }
 
-    pub(crate) fn parse(field: &Field, row: &mut Row, source_code: &ArcSourceCode) -> Result<Self> {
-        let mut cell = CellParser::parse(field, row, source_code.clone())?;
+    pub(crate) fn parse(
+        field: &Field,
+        row: &mut Row,
+        source_code: &ArcSourceCode,
+        styles: &crate::parser::style::Styles,
+    ) -> Result<Self> {
+        let mut cell = CellParser::parse(field, row, source_code.clone(), styles)?;
         cell.ast = parse_ast(&cell.parsed_value, &cell.field.clone(), source_code)?;
 
         Ok(cell)
@@ -124,6 +129,7 @@ mod tests {
             &build_field("foo", (0, 4)),
             &mut Row::default(),
             &ArcSourceCode::new(source_code),
+            &Default::default(),
         )
         .unwrap();
 
@@ -139,6 +145,7 @@ mod tests {
             &build_field("=1 + foo", (0, 4)),
             &mut Row::default(),
             &ArcSourceCode::new(source_code),
+            &Default::default(),
         )
         .unwrap();
 

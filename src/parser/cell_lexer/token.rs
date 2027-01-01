@@ -17,6 +17,7 @@ pub(crate) enum Token {
     PositiveNumber,
     String,
     Slash,
+    Hash,
     StartCellOptions,
     StartRowOptions,
 }
