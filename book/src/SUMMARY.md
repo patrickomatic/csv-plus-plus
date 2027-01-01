@@ -12,4 +12,3 @@
 - [Using the CLI](cli.md)
 - [Coding Conventions](coding_conventions.md)
 - [Common Patterns](common_patterns.md)
-- [Why Rust?](why_rust.md)
