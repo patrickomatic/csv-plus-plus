@@ -1,5 +1,5 @@
 bench_output := target/criterion
-version := $(egrep '^version.*=.*' Cargo.toml | egrep -o "\d+\.\d+\.\d+")
+version := $(shell awk -F'"' '/^version *=/ {print $$2; exit}' Cargo.toml)
 
 .PHONY: all bench buildci clean install cov publish
 
@@ -31,6 +31,6 @@ cov:
 	cargo llvm-cov
 
 publish: builddev
+	$(MAKE) -C csvp/ publish
 	cargo publish
 	git tag -as v${version} -m "${version}"
-	make -C csvp/ publish

@@ -127,12 +127,11 @@ impl<'a> Parser<'a> {
                     fields.push(f);
                     break;
                 }
+                FieldResult::Eof if fields.is_empty() => return Ok(RecordResult::Eof),
                 FieldResult::Eof => {
-                    return Ok(if fields.is_empty() {
-                        RecordResult::Eof
-                    } else {
-                        RecordResult::Some(fields)
-                    })
+                    // A separator started one more field before EOF.
+                    fields.push(FieldBuilder::new((col, row)).into());
+                    break;
                 }
             }
             col += 1;
@@ -220,7 +219,7 @@ impl<'a> Parser<'a> {
                 fb.push(c, &mut *self);
                 self.parse_quoted_field(fb, false)
             }
-            None => Ok(FieldResult::some(fb)),
+            None => Ok(FieldResult::last(fb)),
         }
     }
 
@@ -432,7 +431,7 @@ mod tests {
             separator: '\t',
             ..Config::default()
         };
-        let rows = parse("\t\"a\tb\" \t\tc\nx\ty\tz\t\"w\"\n1\t2\t3\t\n", &config).unwrap();
+        let rows = parse("\t\"a\tb\" \t\tc\nx\ty\tz\t\"w\"\n1\t2\t3\t", &config).unwrap();
 
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].len(), 4);
@@ -512,6 +511,8 @@ foo
         );
 
         assert_eq!(cells.len(), 5);
+        assert_eq!(cells[4].len(), 4);
+        assert_eq!(cells[4][3].value, "");
     }
 
     #[test]

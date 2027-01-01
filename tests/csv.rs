@@ -29,6 +29,13 @@ fn input_delimiter_does_not_change_csv_output() {
 }
 
 #[test]
+fn trailing_tab_after_code_section_preserves_empty_cell() {
+    let mut setup = Setup::from_str("trailing_tab", "csv", "---\na\tb\t\n");
+    setup.compiler.config.delimiter = '\t';
+    assert_eq!(setup.compile().unwrap().read_output(), "a,b,\n");
+}
+
+#[test]
 fn changing_the_delimiter_reparses_cached_input() {
     let mut setup = Setup::from_str("delimiter_cache", "csv", "a|b\tc\td");
     for (delimiter, width) in [(',', 1), ('|', 2), ('\t', 3), (',', 1)] {
@@ -165,20 +172,20 @@ foo
         .compile()
         .unwrap()
         .read_output(),
-        "A1,foo,bar
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-,bar,=(42 + 5)
-foo,,
-test,,
-test1,test2,test3
+        "A1,foo,bar,
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+,bar,=(42 + 5),
+foo,,,
+test,,,
+test1,test2,test3,
 "
     );
 }

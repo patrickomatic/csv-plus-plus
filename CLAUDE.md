@@ -6,7 +6,7 @@
 - Run `make builddev` before publishing. It runs docs, clippy, fmt check, and tests.
 - Use `make publish` from the repository root to publish and create the signed annotated git tag.
   - The tag name comes from the root `Cargo.toml` version, e.g. `v0.9.0`.
-  - The target runs `cargo publish`, `git tag -as v${version} -m "${version}"`, then `make -C csvp/ publish`.
+  - The target runs `make -C csvp/ publish`, `cargo publish`, then `git tag -as v${version} -m "${version}"`.
 - Push the release tag with `git push origin --tags`.
 - Pushing the tag triggers the GitHub Actions `Release` workflow, which builds installers and release archives with `cargo-dist`.
 - The root `make publish` target does not bump versions automatically.
