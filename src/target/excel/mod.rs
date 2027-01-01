@@ -109,20 +109,15 @@ impl<'a> Excel<'a> {
     }
 
     fn set_comment(worksheet: &mut u::Worksheet, position: a1::Address, note: &str) {
+        let address = position.to_string();
         let mut comment = u::Comment::default();
-        comment.set_author("csvpp");
+        // Initialize the VML shape and its cell target along with the comment reference.
+        comment.new_comment(address.as_str()).set_author("csvpp");
+        comment.set_text_string(note);
 
-        let ct = comment.text_mut();
-        let mut rt = u::RichText::default();
-        rt.set_text(note);
-        ct.set_rich_text(rt);
-
-        comment
-            .coordinate_mut()
-            .set_coordinate(position.to_string());
         worksheet
             .comments_mut()
-            .retain(|old| old.coordinate().get_coordinate() != position.to_string());
+            .retain(|old| old.coordinate().get_coordinate() != address);
         worksheet.add_comments(comment);
     }
 

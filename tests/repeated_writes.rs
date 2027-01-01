@@ -117,7 +117,7 @@ fn refresh_direct_and_nested_imports() {
 
 #[test]
 fn excel_notes_and_validations_survive_shifted_writes() {
-    let p = Project::new("[[note='hello' validate=custom(TRUE)]]text");
+    let p = Project::new("[[note='A & B' validate=custom(TRUE)]]text");
     p.compile("out.xlsx", &[]);
     for _ in 0..2 {
         p.compile("out.xlsx", &["-x", "2", "-y", "1"]);
@@ -126,8 +126,16 @@ fn excel_notes_and_validations_survive_shifted_writes() {
     let sheet = book.sheet_by_name("main").unwrap();
     let notes = sheet.comments_to_hashmap();
     assert_eq!(sheet.comments().len(), 2);
-    assert!(notes.contains_key("A1"));
-    assert!(notes.contains_key("C2"));
+    for (address, row, column) in [("A1", 0, 0), ("C2", 1, 2)] {
+        let note = notes.get(address).unwrap();
+        assert_eq!(note.text().text().unwrap().value(), "A & B");
+        let data = note.shape().client_data();
+        assert_eq!(data.comment_row_target().unwrap().value(), row);
+        assert_eq!(data.comment_column_target().unwrap().value(), column);
+        let anchor = note.anchor();
+        assert!(anchor.left_column() < anchor.right_column());
+        assert!(anchor.top_row() < anchor.bottom_row());
+    }
     let rules = sheet.data_validations().unwrap().data_validation_list();
     assert_eq!(rules.len(), 2);
     for cell in ["A1", "C2"] {
