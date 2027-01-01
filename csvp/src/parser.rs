@@ -143,7 +143,7 @@ impl<'a> Parser<'a> {
 
     fn consume_whitespace(&mut self) {
         while let Some(c) = self.chars.peek() {
-            if !is_record_terminator(*c) && c.is_whitespace() {
+            if *c != self.config.separator && !is_record_terminator(*c) && c.is_whitespace() {
                 self.consume_char();
             } else {
                 break;
@@ -212,7 +212,7 @@ impl<'a> Parser<'a> {
                     self.parse_quoted_field(fb, true)
                 } else {
                     // otherwise it's a terminating quote. we need to also make sure we consume any
-                    // trailing spaces and make sure there is a ','
+                    // trailing spaces and check for the next separator or end of record.
                     self.parse_rest_of_quoted_field(fb)
                 }
             }
@@ -225,15 +225,14 @@ impl<'a> Parser<'a> {
     }
 
     /// At this point we've already seen the beginning and ending quotes and have consumed a field.
-    /// But we need to consume any trailing spaces as well as the terminating comma.  Or throw an
-    /// error if it'd not there.
+    /// Only whitespace may appear before the separator or end of record.
     fn parse_rest_of_quoted_field(&mut self, fb: FieldBuilder) -> Result<FieldResult> {
         loop {
             match self.consume_char() {
-                Some(c) if c.is_whitespace() => {}
                 Some(c) if self.is_field_separator(c) => return Ok(FieldResult::some(fb)),
+                Some(c) if is_record_terminator(c) => return Ok(FieldResult::last(fb)),
+                Some(c) if c.is_whitespace() => {}
                 Some(c) => {
-                    // it's not whitespace or a comma
                     return Err(self.parse_error(format!(
                         "Invalid trailing character after quoted string: {c}"
                     )));
@@ -425,6 +424,26 @@ mod tests {
         let cells = test_parse("foo\r\nbar\r\nbaz\r\n");
 
         assert_eq!(cells.len(), 3);
+    }
+
+    #[test]
+    fn tab_separator_preserves_empty_fields_and_quoted_tabs() {
+        let config = Config {
+            separator: '\t',
+            ..Config::default()
+        };
+        let rows = parse("\t\"a\tb\" \t\tc\nx\ty\tz\t\"w\"\n1\t2\t3\t\n", &config).unwrap();
+
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].len(), 4);
+        assert_eq!(rows[0][0].value, "");
+        assert_eq!(rows[0][1].value, "a\tb");
+        assert_eq!(rows[0][2].value, "");
+        assert_eq!(rows[0][3].value, "c");
+        assert_eq!(rows[0][3].positions[0].line_offset, 9);
+        assert_eq!(rows[1][3].value, "w");
+        assert_eq!(rows[2].len(), 4);
+        assert_eq!(rows[2][3].value, "");
     }
 
     #[test]

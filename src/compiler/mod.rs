@@ -44,8 +44,16 @@ impl Compiler {
         let main_module_path: ModulePath =
             path::Path::new(main_filename).to_path_buf().try_into()?;
 
-        let main_module =
-            Module::load_from_cache_from_filename(main_module_path, self.input_filename.clone())?;
+        let load = if self.config.use_cache {
+            Module::load_from_cache_from_filename
+        } else {
+            Module::load_from_source_from_filename
+        };
+        let main_module = load(
+            main_module_path,
+            self.input_filename.clone(),
+            self.config.delimiter,
+        )?;
 
         debug!("Loading dependencies for {}", &main_module.module_path);
         let mut main_module =

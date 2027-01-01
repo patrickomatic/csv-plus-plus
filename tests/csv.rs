@@ -7,6 +7,55 @@ mod common;
 use common::*;
 
 #[test]
+fn input_delimiter_does_not_change_csv_output() {
+    let setup = Setup::from_str(
+        "input_delimiter",
+        "csv",
+        "price := 5\n---\n\"Tea | coffee\" | [[var=q]] | =q * price",
+    );
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_csvpp"))
+        .args(["--delimiter", "|", "-o"])
+        .arg(&setup.output_path)
+        .arg(&setup.input_path)
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(setup.read_output(), "Tea | coffee,,=(B1 * 5)\n");
+}
+
+#[test]
+fn changing_the_delimiter_reparses_cached_input() {
+    let mut setup = Setup::from_str("delimiter_cache", "csv", "a|b\tc\td");
+    for (delimiter, width) in [(',', 1), ('|', 2), ('\t', 3), (',', 1)] {
+        setup.compiler.config.delimiter = delimiter;
+        let module = setup.compiler.compile().unwrap();
+        assert_eq!(module.spreadsheet.rows.first().unwrap().cells.len(), width);
+    }
+}
+
+#[test]
+fn imported_files_use_the_same_delimiter_even_with_a_cache() {
+    // A pipe after a closing quote is invalid with the default delimiter.
+    let dep = Setup::from_str("delimited_dep", "csv", "\"a\"|b");
+    let mut setup = Setup::from_str(
+        "delimited_main",
+        "csv",
+        "use integration_test_delimited_dep\n---\nmain",
+    );
+
+    setup.compiler.config.delimiter = '|';
+    setup.compiler.compile().unwrap();
+    assert!(dep.input_path.with_extension("csvpo").is_file());
+    setup.compiler.config.delimiter = ',';
+    assert!(setup.compiler.compile().is_err());
+}
+
+#[test]
 fn write_no_code_section() {
     assert_eq!(
         Setup::from_str(

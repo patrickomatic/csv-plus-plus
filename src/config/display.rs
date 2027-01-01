@@ -4,6 +4,7 @@ use std::fmt;
 impl fmt::Display for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "backup: {}", self.backup)?;
+        writeln!(f, "delimiter: {:?}", self.delimiter)?;
         writeln!(
             f,
             "google_account_credentials: {}",
@@ -27,6 +28,7 @@ mod tests {
 
         assert_eq!(
             r"backup: false
+delimiter: ','
 google_account_credentials: none
 key_values: {}
 offset: (0, 0)

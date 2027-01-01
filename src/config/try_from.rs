@@ -9,6 +9,9 @@ impl TryFrom<&CliArgs> for Config {
     fn try_from(cli_args: &CliArgs) -> Result<Self> {
         Ok(Config {
             backup: cli_args.backup,
+            delimiter: cli_args
+                .delimiter
+                .unwrap_or(csvp::Config::default().separator),
             google_account_credentials: cli_args.google_account_credentials.clone(),
             key_values: collections::HashMap::new(),
             offset: (cli_args.x_offset, cli_args.y_offset),

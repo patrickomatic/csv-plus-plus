@@ -19,7 +19,7 @@ use std::{cmp, fs, path};
 
 mod display;
 
-const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v1\0";
+const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v2\0";
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Module {
@@ -29,6 +29,7 @@ pub struct Module {
     pub spreadsheet: Spreadsheet,
     pub required_modules: Vec<ModulePath>,
     pub(crate) source_code: ArcSourceCode,
+    pub(crate) delimiter: char,
     pub(crate) is_dirty: bool,
     pub(crate) needs_eval: bool,
 }
@@ -72,14 +73,18 @@ impl Module {
         module_path: ModulePath,
         relative_to: &ModulePath,
         loader_root: P,
+        delimiter: char,
     ) -> Option<Self> {
         let filename = loader_root
             .as_ref()
             .join(module_path.filename_relative_to(relative_to));
-        Self::load_from_object_code_from_filename(filename)
+        Self::load_from_object_code_from_filename(filename, delimiter)
     }
 
-    fn load_from_object_code_from_filename(mut filename: path::PathBuf) -> Option<Self> {
+    fn load_from_object_code_from_filename(
+        mut filename: path::PathBuf,
+        delimiter: char,
+    ) -> Option<Self> {
         filename.set_extension("csvpo");
 
         if !filename.exists() {
@@ -99,7 +104,7 @@ impl Module {
             return None;
         };
 
-        let Ok(loaded_module) = postcard::from_bytes(encoded) else {
+        let Ok(loaded_module) = postcard::from_bytes::<Self>(encoded) else {
             // if we fail to load the old object file just warn about it and move on.  for whatever
             // reason (written by an old version) it's not compatible with our current version
             warn!(
@@ -109,7 +114,7 @@ impl Module {
             return None;
         };
 
-        Some(loaded_module)
+        (loaded_module.delimiter == delimiter).then_some(loaded_module)
     }
 
     // TODO: I would love to cut down on all these load_from_* functions
@@ -117,18 +122,21 @@ impl Module {
         module_path: ModulePath,
         relative_to: &ModulePath,
         loader_root: P,
+        delimiter: char,
     ) -> Result<Self> {
         Self::load_from_source_from_filename(
             module_path.clone(),
             loader_root
                 .into()
                 .join(module_path.filename_relative_to(relative_to)),
+            delimiter,
         )
     }
 
     pub(crate) fn load_from_source_from_filename(
         module_path: ModulePath,
         filename: path::PathBuf,
+        delimiter: char,
     ) -> Result<Self> {
         info!("Loading {module_path} from source: {}", filename.display());
 
@@ -140,7 +148,7 @@ impl Module {
             (Scope::default(), Vec::default())
         };
 
-        let spreadsheet = Spreadsheet::parse(&source_code)?;
+        let spreadsheet = Spreadsheet::parse(&source_code, delimiter)?;
 
         Ok(Module {
             compiler_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -150,6 +158,7 @@ impl Module {
             required_modules,
             scope,
             source_code,
+            delimiter,
             spreadsheet,
         })
     }
@@ -157,8 +166,10 @@ impl Module {
     pub(crate) fn load_from_cache_from_filename(
         module_path: ModulePath,
         filename: path::PathBuf,
+        delimiter: char,
     ) -> Result<Self> {
-        if let Some(mut loaded_module) = Self::load_from_object_code_from_filename(filename.clone())
+        if let Some(mut loaded_module) =
+            Self::load_from_object_code_from_filename(filename.clone(), delimiter)
         {
             loaded_module.check_if_is_dirty()?;
 
@@ -169,16 +180,17 @@ impl Module {
             }
         }
 
-        Self::load_from_source_from_filename(module_path, filename)
+        Self::load_from_source_from_filename(module_path, filename, delimiter)
     }
 
     pub(crate) fn load_from_cache<P: AsRef<path::Path>>(
         module_path: ModulePath,
         relative_to: &ModulePath,
         loader_root: P,
+        delimiter: char,
     ) -> Result<Self> {
         if let Some(mut loaded_module) =
-            Self::load_from_object_code(module_path.clone(), relative_to, &loader_root)
+            Self::load_from_object_code(module_path.clone(), relative_to, &loader_root, delimiter)
         {
             loaded_module.check_if_is_dirty()?;
             Ok(loaded_module)
@@ -187,6 +199,7 @@ impl Module {
                 module_path,
                 relative_to,
                 loader_root.as_ref().to_path_buf().clone(),
+                delimiter,
             )
         }
     }
