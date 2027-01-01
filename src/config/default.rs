@@ -5,6 +5,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             backup: false,
+            delimiter: csvp::Config::default().separator,
             google_account_credentials: None,
             key_values: collections::HashMap::new(),
             offset: (0, 0),

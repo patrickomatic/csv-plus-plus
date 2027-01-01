@@ -220,6 +220,7 @@ impl ModuleLoader {
                     Module::load_from_source_from_filename(
                         mp.clone(),
                         module.source_code.filename.clone(),
+                        self.main_module.delimiter,
                     )?,
                 );
             }
@@ -314,10 +315,21 @@ impl ModuleLoader {
     }
 
     fn load_module(&self, module_path: ModulePath, relative_to: &ModulePath) -> Result<()> {
+        let delimiter = self.main_module.delimiter;
         let load_result = if self.use_cache {
-            Module::load_from_cache(module_path.clone(), relative_to, &self.loader_root)
+            Module::load_from_cache(
+                module_path.clone(),
+                relative_to,
+                &self.loader_root,
+                delimiter,
+            )
         } else {
-            Module::load_from_source_relative(module_path.clone(), relative_to, &self.loader_root)
+            Module::load_from_source_relative(
+                module_path.clone(),
+                relative_to,
+                &self.loader_root,
+                delimiter,
+            )
         };
 
         match load_result {

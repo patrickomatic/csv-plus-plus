@@ -46,6 +46,7 @@ pub(crate) fn build_compiler() -> Compiler {
 pub(crate) fn build_module() -> Module {
     Module {
         compiler_version: "v0.0.1".to_string(),
+        delimiter: ',',
         source_code: build_source_code(),
         module_path: ModulePath::new("foo"),
         scope: Scope::default(),

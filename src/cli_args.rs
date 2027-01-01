@@ -1,5 +1,13 @@
 use std::path;
 
+fn parse_delimiter(value: &str) -> Result<char, &'static str> {
+    match value {
+        r"\t" => Ok('\t'),
+        "\"" | "\r" | "\n" | "#" | "\\" => Err("this character is reserved by csv++"),
+        _ => value.parse().map_err(|_| r"expected one character or \t"),
+    }
+}
+
 #[derive(Debug, Default, clap::Parser)]
 #[command(author = "Patrick Carroll")]
 #[command(version, about)]
@@ -11,6 +19,14 @@ pub struct CliArgs {
         help = "Create a backup of the target spreadsheet before applying changes."
     )]
     pub backup: bool,
+
+    #[arg(
+        short,
+        long,
+        value_parser = parse_delimiter,
+        help = r"Input field delimiter for this file and its imports (default: comma, use \t for tab)"
+    )]
+    pub delimiter: Option<char>,
 
     #[arg(
         group = "output",
@@ -104,6 +120,23 @@ mod tests {
         assert_eq!(cli_args.y_offset, 0);
         assert!(!cli_args.safe);
         assert!(!cli_args.backup);
+    }
+
+    #[test]
+    fn parse_tab_delimiter() {
+        for tab in [r"\t", "\t"] {
+            let args = CliArgs::parse_from(["csvpp", "-d", tab, "foo.csvpp"]);
+            assert_eq!(args.delimiter, Some('\t'));
+        }
+    }
+
+    #[test]
+    fn reject_invalid_delimiters() {
+        for invalid in ["", "||", "\"", "\n", "\r", "#", "\\"] {
+            assert!(
+                CliArgs::try_parse_from(["csvpp", "--delimiter", invalid, "foo.csvpp"]).is_err()
+            );
+        }
     }
 
     #[test]

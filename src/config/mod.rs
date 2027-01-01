@@ -13,6 +13,7 @@ mod try_from;
 #[derive(Debug)]
 pub struct Config {
     pub backup: bool,
+    pub delimiter: char,
     pub google_account_credentials: Option<String>,
     pub key_values: collections::HashMap<String, Ast>,
     pub offset: (u32, u32),
