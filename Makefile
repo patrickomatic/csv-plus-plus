@@ -1,7 +1,7 @@
 bench_output := target/criterion
 version := $(shell awk -F'"' '/^version *=/ {print $$2; exit}' Cargo.toml)
 
-.PHONY: all bench buildci clean install cov publish
+.PHONY: all bench buildci builddev check-release clean install cov publish
 
 all: builddev
 
@@ -30,7 +30,12 @@ clean:
 cov:
 	cargo llvm-cov
 
-publish: builddev
+check-release:
+	dist generate --mode ci --check
+	dist plan --tag=v${version}
+	cargo build --locked --profile dist --bin csvpp
+
+publish: check-release builddev
 	$(MAKE) -C csvp/ publish
 	cargo publish
 	git tag -as v${version} -m "${version}"

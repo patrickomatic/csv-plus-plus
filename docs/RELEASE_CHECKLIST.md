@@ -1,6 +1,9 @@
-- [ ] Update Cargo.toml (and therefore `Cargo.lock`) and commit
-- [ ] `cargo publish`
-- [ ] `git tag -as vXXX`
-- [ ] `git push origin --tags`
-- [ ] Wait for the GitHub Actions `Release` workflow to publish release assets
-- [ ] Verify the GitHub release includes installers and platform archives
+- [ ] Update the root version in `Cargo.toml` and refresh `Cargo.lock`. Check the `csvp` version and dependency before publishing both crates.
+- [ ] Install the cargo-dist version pinned in `dist-workspace.toml`. Run `make check-release` to validate the workflow, build the native binary and preview the archives for the new tag.
+- [ ] If the workflow is stale, run `dist generate --mode ci`, review the diff and repeat the check.
+- [ ] Commit the changes, push to main and wait for CI to pass.
+- [ ] Run `make publish` from the repository root. It checks the release plan, runs `make builddev`, publishes csvp and csvpp to crates.io, then creates a signed version tag.
+- [ ] Run `git push origin --tags`. The Release workflow builds the archives and installers and publishes them to GitHub.
+- [ ] Verify the GitHub release includes both installers, all five platform archives and their checksums.
+
+If a tag build fails, check the failed job before retrying. A rerun uses the workflow from the original commit. Preserve the signed tag and avoid republishing crates that already succeeded.
