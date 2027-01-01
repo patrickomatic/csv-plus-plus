@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "csvp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "a1",
  "serde",
@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "csvpp"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "a1",
  "chrono",

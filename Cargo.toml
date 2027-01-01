@@ -23,7 +23,7 @@ keywords = ["csv++", "csvpp", "csv", "spreadsheet"]
 license = "MIT"
 name = "csvpp"
 repository = "https://github.com/patrickomatic/csv-plus-plus"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 
 [lints]
@@ -50,7 +50,7 @@ chrono = { version = "^0.4.31", features = ["serde"] }
 clap = { version = "^4", features = ["derive"] }
 colored = "^3.1"
 csv = "1"
-csvp = { version = "^0.2.1", path = "./csvp" }
+csvp = { version = "^0.2.2", path = "./csvp" }
 env_logger = "^0.11"
 google-drive3 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"], optional = true }
 google-sheets4 = { version = "^7.0", default-features = false, features = ["aws-lc-rs", "yup-oauth2"], optional = true }

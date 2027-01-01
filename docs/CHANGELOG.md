@@ -1,3 +1,26 @@
+## v0.10.0
+
+Changes since v0.8.0, the previous published release.
+
+### Features
+
+* Try csv++ in the [browser playground](https://patrickomatic.github.io/csv-plus-plus/playground.html) and download CSV or Excel files. The WebAssembly build supports in-memory imports.
+* Choose an input delimiter with `--delimiter` or `-d`. Use `-d '\t'` for tab-separated input. CSV output still uses commas.
+* Install native builds with the new shell and PowerShell installers.
+
+### Fixes
+
+* Reevaluate imported modules and command-line values on every compilation. Loading caches from another working directory now works, and editing a nested import no longer hangs the compiler.
+* Preserve existing rows and columns in safe CSV updates, and keep dotted filenames intact in backups.
+* Apply row and column offsets to generated references and output across CSV, Excel and Google Sheets.
+* Correct Excel note positions and colors, preserve unrelated validation rules, and send Google Sheets updates to the selected tab and the correct rows across batches.
+
+### Compatibility
+
+* The compiler rebuilds old `.csvpo` files automatically using the new postcard cache format.
+* The `csvp` 0.2.2 parser preserves trailing empty fields and rejects unterminated quoted fields.
+* The default build includes the CLI and Google Sheets. The browser build uses `--no-default-features --features wasm` and omits Google Sheets.
+
 ## v0.8.0
 
 ### Features
