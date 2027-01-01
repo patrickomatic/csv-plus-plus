@@ -20,8 +20,8 @@ impl Rgb {
         Self { r, g, b }
     }
 
-    pub(crate) fn to_rgba(&self) -> String {
-        format!("{:02X}{:02X}{:02X}FF", self.r, self.g, self.b)
+    pub(crate) fn to_argb(&self) -> String {
+        format!("FF{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 }
 
@@ -30,13 +30,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn to_rgba() {
+    fn to_argb() {
         let rgb = Rgb {
             r: 255,
             g: 0,
             b: 17,
         };
 
-        assert_eq!(rgb.to_rgba(), "FF0011FF");
+        assert_eq!(rgb.to_argb(), "FFFF0011");
     }
 }

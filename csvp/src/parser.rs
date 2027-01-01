@@ -219,7 +219,7 @@ impl<'a> Parser<'a> {
                 fb.push(c, &mut *self);
                 self.parse_quoted_field(fb, false)
             }
-            None => Ok(FieldResult::last(fb)),
+            None => Err(self.parse_error("Unterminated quoted field")),
         }
     }
 
@@ -513,6 +513,11 @@ foo
         assert_eq!(cells.len(), 5);
         assert_eq!(cells[4].len(), 4);
         assert_eq!(cells[4][3].value, "");
+    }
+
+    #[test]
+    fn reject_unterminated_multiline_field() {
+        assert!(parse("\"open\nnext,row\n", &Config::default()).is_err());
     }
 
     #[test]

@@ -24,6 +24,13 @@ pub struct Config {
 }
 
 impl Config {
+    pub(crate) fn offsets(&self) -> Result<(usize, usize)> {
+        let (x, y) = self.offset;
+        let convert =
+            |n| usize::try_from(n).map_err(|_| Error::InitError("Offset too large".into()));
+        Ok((convert(x)?, convert(y)?))
+    }
+
     #[must_use]
     pub fn redacted_google_account_credentials(&self) -> String {
         if self.google_account_credentials.is_some() {
@@ -36,6 +43,9 @@ impl Config {
     fn sheet_name(cli_args: &CliArgs) -> Result<String> {
         if let Some(sheet_name) = &cli_args.sheet_name {
             Ok(sheet_name.clone())
+        } else if cli_args.google_sheet_id.is_some() {
+            // An unnamed Google target means the first tab, regardless of its title.
+            Ok(String::new())
         } else {
             match cli_args.input_filename.file_stem() {
                 Some(fs) => Ok(fs.to_string_lossy().to_string()),

@@ -4,6 +4,72 @@ use umya_spreadsheet as u;
 #[derive(Debug)]
 pub(super) struct CellValidation(pub(super) a1::Address, pub(super) DataValidation);
 
+// Excel permits several disjoint ranges per rule. When updating one cell,
+// keep the rest of its rectangle covered without enumerating every cell.
+pub(super) fn exclude_cell(rule: &mut u::DataValidation, position: a1::Address) {
+    use u::helper::coordinate::coordinate_from_index;
+    let x = position.column.x + 1;
+    let y = position.row.y + 1;
+    let ranges = rule.sequence_of_references_mut().range_collection_mut();
+    let mut pieces = Vec::new();
+    ranges.retain(|range| {
+        let left = range
+            .coordinate_start_col()
+            .map_or(1, u::ColumnReference::num);
+        let top = range.coordinate_start_row().map_or(1, u::RowReference::num);
+        let right = range.coordinate_end_col().map_or_else(
+            || {
+                if range.coordinate_start_col().is_some() {
+                    left
+                } else {
+                    16_384
+                }
+            },
+            u::ColumnReference::num,
+        );
+        let bottom = range.coordinate_end_row().map_or_else(
+            || {
+                if range.coordinate_start_row().is_some() {
+                    top
+                } else {
+                    1_048_576
+                }
+            },
+            u::RowReference::num,
+        );
+        let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) else {
+            return true;
+        };
+        if !(left..=right).contains(&x) || !(top..=bottom).contains(&y) {
+            return true;
+        }
+        let mut add = |l, t, r, b| {
+            let mut piece = u::structs::Range::default();
+            let start = coordinate_from_index(l, t);
+            if l == r && t == b {
+                piece.set_range(start);
+            } else {
+                piece.set_range(format!("{start}:{}", coordinate_from_index(r, b)));
+            }
+            pieces.push(piece);
+        };
+        if top < y {
+            add(left, top, right, y - 1);
+        }
+        if bottom > y {
+            add(left, y + 1, right, bottom);
+        }
+        if left < x {
+            add(left, y, x - 1, y);
+        }
+        if right > x {
+            add(x + 1, y, right, y);
+        }
+        false
+    });
+    ranges.extend(pieces);
+}
+
 macro_rules! custom_validation {
     ($v:ident, $type:ident, $formula1:expr, $prompt:expr) => {
         $v.set_formula1($formula1.to_string())
@@ -227,6 +293,17 @@ impl From<CellValidation> for u::DataValidation {
 mod tests {
     use super::*;
     use crate::ast::*;
+
+    #[test]
+    fn replace_one_cell_of_a_shared_rule() {
+        let mut rule = u::DataValidation::default();
+        rule.sequence_of_references_mut().set_sqref("A1:C3 E5");
+        exclude_cell(&mut rule, a1::Address::new(1, 1));
+        assert_eq!(
+            rule.sequence_of_references().get_sqref(),
+            "E5 A1:C1 A3:C3 A2 C2"
+        );
+    }
 
     #[test]
     fn custom() {

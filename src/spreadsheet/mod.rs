@@ -39,8 +39,8 @@ impl Spreadsheet {
 
         for row in self.rows {
             if let Some(f) = row.fill {
-                let new_fill = f.clone_to_row(row_num);
-                let fill_amount = new_fill.amount.unwrap_or(rows_left_over);
+                let fill_amount = f.amount.unwrap_or(rows_left_over);
+                let new_fill = crate::cell_options::Fill::new(row_num, Some(fill_amount));
 
                 for _ in 0..fill_amount {
                     rows.push(Row {
@@ -91,15 +91,17 @@ impl Spreadsheet {
     //
     // NOTE: we could also store these in a HashMap on the Spreadsheet as we build it rather than
     // parsing them out at compile-time
-    pub(crate) fn variables(&self) -> Variables {
+    pub(crate) fn variables(&self, (x, y): (usize, usize)) -> Variables {
         let mut vars = collections::HashMap::new();
 
         for (row_index, row) in self.rows.iter().enumerate() {
+            let row_index = row_index + y;
             let row_a1: a1::Row = row_index.into();
+            let shifted_fill = row.fill.map(|f| f.clone_to_row(f.start_row.y + y));
 
             // does the row itself have a var?
             if let Some(var_id) = &row.var {
-                let reference = if let Some(fill) = row.fill {
+                let reference = if let Some(fill) = shifted_fill {
                     // if there's also an fill it's relative to that
                     Node::Variable {
                         name: var_id.clone(),
@@ -117,10 +119,10 @@ impl Spreadsheet {
             }
 
             for (cell_index, cell) in row.cells.iter().enumerate() {
-                let cell_a1 = a1::Address::new(cell_index, row_index);
+                let cell_a1 = a1::Address::new(cell_index + x, row_index);
 
                 if let Some(var_id) = &cell.var {
-                    let reference = if let Some(fill) = row.fill {
+                    let reference = if let Some(fill) = shifted_fill {
                         Node::Variable {
                             name: var_id.clone(),
                             value: VariableValue::ColumnRelative {
@@ -263,7 +265,7 @@ mod tests {
         // 0-9 should be Fill { amount: 10, start_row: 0 }
         assert_eq!(spreadsheet.rows[0].fill.unwrap().start_row, 0.into());
         assert_eq!(spreadsheet.rows[9].fill.unwrap().start_row, 0.into());
-        // and 10-999 should be Fill { amount: None, start_row: 10 }
+        // and 10-999 should be Fill { amount: 990, start_row: 10 }
         assert_eq!(spreadsheet.rows[10].fill.unwrap().start_row, 10.into());
         assert_eq!(spreadsheet.rows[999].fill.unwrap().start_row, 10.into());
     }
@@ -397,7 +399,7 @@ mod tests {
             ..Default::default()
         };
 
-        let variables = spreadsheet.variables();
+        let variables = spreadsheet.variables((0, 0));
         assert_eq!(
             **variables.get("foo").unwrap(),
             Node::var("foo", VariableValue::Absolute((0, 0).into()))
@@ -426,7 +428,7 @@ mod tests {
             ..Default::default()
         };
 
-        let variables = spreadsheet.variables();
+        let variables = spreadsheet.variables((0, 0));
         assert_eq!(
             **variables.get("foo").unwrap(),
             Node::var(

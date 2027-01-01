@@ -5,7 +5,7 @@
 //!
 // TODO:
 // * make it so that `---` is not required for dependent modules
-use crate::{compiler_error, Error, Module, ModulePath, Result, Scope};
+use crate::{Error, Module, ModulePath, Result, Scope};
 use log::debug;
 use petgraph::{algo, graph};
 use std::collections;
@@ -28,7 +28,6 @@ pub(super) struct ModuleLoader {
     loaded: Loaded,
     loader_root: path::PathBuf,
     main_module: Module,
-    is_dirty: bool,
     use_cache: bool,
 }
 
@@ -64,30 +63,13 @@ impl ModuleLoader {
             loaded: sync::Arc::default(),
             main_module,
             loader_root: relative_to.into(),
-            is_dirty: false,
             use_cache,
         };
-        let mut were_any_deps_dirty = false;
-
-        // we need to do this in a loop because every time we reload dirty dependencies we're
-        // pulling in changes to the source code, which could mean the author added a new `use ...`
-        // in which case we need to load it
-        loop {
-            module_loader.load(&module_loader.main_module)?;
-            module_loader = module_loader.propagate_dirty_flag()?;
-            if module_loader.is_dirty {
-                were_any_deps_dirty = true;
-                module_loader.reload_dirty_modules()?;
-            } else {
-                break;
-            }
+        module_loader.load(&module_loader.main_module)?;
+        if !module_loader.has_failures() {
+            module_loader.eval_dependencies()?;
         }
-
-        module_loader.eval_dependencies()?;
-
-        let mut main = module_loader.merge_direct_dependencies()?;
-        main.is_dirty = were_any_deps_dirty;
-        Ok(main)
+        module_loader.merge_direct_dependencies()
     }
 
     /// Returns only the direct dependencies for this module graph.  For example if our Module A
@@ -167,84 +149,6 @@ impl ModuleLoader {
         dep_graph
     }
 
-    fn dirty_nodes(&self) -> collections::HashSet<ModulePath> {
-        let loaded = self
-            .loaded
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let dep_graph = self.load_dependency_graph();
-
-        let mut dirty_nodes: collections::HashSet<ModulePath> = collections::HashSet::default();
-        for node in dep_graph.node_indices().collect::<Vec<_>>() {
-            let Some(module) = loaded.get(&dep_graph[node]) else {
-                continue;
-            };
-
-            if module.is_dirty {
-                for graph_path in algo::simple_paths::all_simple_paths::<
-                    Vec<_>,
-                    _,
-                    collections::hash_map::RandomState,
-                >(
-                    &dep_graph,
-                    // just assume that the main module is at index 0
-                    graph::NodeIndex::new(0),
-                    node,
-                    1,
-                    None,
-                ) {
-                    for n in graph_path {
-                        dirty_nodes.insert(dep_graph[n].clone());
-                    }
-                }
-            }
-        }
-
-        dirty_nodes
-    }
-
-    fn propagate_dirty_flag(self) -> Result<Self> {
-        let dirty_nodes = self.dirty_nodes();
-        let mut loaded = sync::Arc::try_unwrap(self.loaded)
-            .map_err(|_| Error::ModuleLoadError("Unable to unwrap loaded modules Arc".to_string()))?
-            .into_inner()?;
-
-        let is_dirty = !dirty_nodes.is_empty();
-
-        for mp in dirty_nodes {
-            if let Some(n) = loaded.get_mut(&mp) {
-                n.is_dirty = true;
-            }
-        }
-
-        Ok(Self {
-            loaded: sync::Arc::new(sync::RwLock::new(loaded)),
-            is_dirty,
-            ..self
-        })
-    }
-
-    fn reload_dirty_modules(&mut self) -> Result<()> {
-        let loaded = self
-            .loaded
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        for (mp, module) in loaded.iter() {
-            if module.is_dirty {
-                self.loaded.write()?.insert(
-                    mp.clone(),
-                    Module::load_from_source_from_filename(
-                        mp.clone(),
-                        module.source_code.filename.clone(),
-                        self.main_module.delimiter,
-                    )?,
-                );
-            }
-        }
-
-        Ok(())
-    }
-
     fn eval_dependencies(&mut self) -> Result<()> {
         let dep_graph = self.load_dependency_graph();
         let mut loaded = self.loaded.write()?;
@@ -269,28 +173,16 @@ impl ModuleLoader {
                 continue;
             };
 
-            if !to_resolve.needs_eval {
-                continue;
-            }
-
-            // let mut local_scope = to_resolve.scope.clone();
             for req_path in to_resolve.required_modules.iter().rev() {
-                let Some(dep_scope) = scopes.get(req_path) else {
-                    compiler_error(format!(
-                        "Expected dependent module to have been loaded: {req_path}"
-                    ))
-                };
+                let dep_scope = scopes.get(req_path).ok_or_else(|| {
+                    Error::ModuleLoadError(format!("Missing dependency: {req_path}"))
+                })?;
 
                 to_resolve.scope.merge(dep_scope);
             }
 
             eval_ast!(to_resolve.scope, variables, to_resolve.source_code);
             eval_ast!(to_resolve.scope, functions, to_resolve.source_code);
-
-            // now that we've evaled it that's the last step, write the csvpo file
-            if self.use_cache {
-                to_resolve.write_object_file()?;
-            }
 
             scopes.insert(to_resolve.module_path.clone(), to_resolve.scope.clone());
         }
@@ -326,31 +218,36 @@ impl ModuleLoader {
         // now a thread for each module to load and they'll recurse back to this function if they
         // in turn have modules to load
         thread::scope(|s| {
+            let mut workers = Vec::new();
             for module_path in to_attempt {
-                s.spawn(|| self.load_module(module_path, &module.module_path));
+                workers.push(
+                    thread::Builder::new()
+                        .spawn_scoped(s, || self.load_module(module_path, &module.module_path))
+                        .map_err(|e| {
+                            Error::ModuleLoadError(format!("Cannot start module loader: {e}"))
+                        })?,
+                );
             }
-        });
-
-        Ok(())
+            for worker in workers {
+                worker
+                    .join()
+                    .map_err(|_| Error::ModuleLoadError("Module loader failed".into()))??;
+            }
+            Ok(())
+        })
     }
 
     fn load_module(&self, module_path: ModulePath, relative_to: &ModulePath) -> Result<()> {
         let delimiter = self.main_module.delimiter;
-        let load_result = if self.use_cache {
-            Module::load_from_cache(
-                module_path.clone(),
-                relative_to,
-                &self.loader_root,
-                delimiter,
-            )
+        let filename = self
+            .loader_root
+            .join(module_path.clone().filename_relative_to(relative_to));
+        let load = if self.use_cache {
+            Module::load_from_cache_from_filename
         } else {
-            Module::load_from_source_relative(
-                module_path.clone(),
-                relative_to,
-                &self.loader_root,
-                delimiter,
-            )
+            Module::load_from_source_from_filename
         };
+        let load_result = load(module_path.clone(), filename, delimiter);
 
         match load_result {
             Ok(loaded_module) => {

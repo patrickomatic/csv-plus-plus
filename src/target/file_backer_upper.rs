@@ -50,10 +50,10 @@ pub(crate) fn backup_file<P: AsRef<path::Path>>(
 
         let mut new_file = file_parent.to_path_buf();
         new_file.push(format!(
-            "{}-{timestamp}",
-            file_stem.to_str().unwrap_or_default()
+            "{}-{timestamp}.{}",
+            file_stem.to_string_lossy(),
+            file_extension.to_string_lossy()
         ));
-        new_file.set_extension(file_extension);
 
         if new_file.exists() {
             continue;

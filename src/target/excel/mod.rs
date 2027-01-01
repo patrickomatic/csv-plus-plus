@@ -40,12 +40,20 @@ impl<'a> Excel<'a> {
     /// Since the excel library allows us to modify the speadsheet in place, the strategy here is
     /// to be as light-touch as possible and just loop through our values and set them (or not
     /// depending on the merge strategy).
-    fn build_worksheet(&self, module: &Module, worksheet: &mut u::Worksheet) {
+    fn build_worksheet(&self, module: &Module, worksheet: &mut u::Worksheet) -> Result<()> {
+        let (x, y) = self.compiler.config.offsets()?;
+        if x + module.spreadsheet.widest_row() > 16_384
+            || y + module.spreadsheet.rows.len() > 1_048_576
+        {
+            return Err(self
+                .compiler
+                .output_error("Output exceeds Excel worksheet limits"));
+        }
         let mut cell_validations = Vec::with_capacity(module.spreadsheet.rows.len());
 
         for (row_index, row) in module.spreadsheet.rows.iter().enumerate() {
             for (cell_index, cell) in row.cells.iter().enumerate() {
-                let position = a1::Address::new(cell_index, row_index);
+                let position = a1::Address::new(cell_index + x, row_index + y);
 
                 let merged_cell = merge_cell(
                     &Self::get_existing_cell(position, worksheet),
@@ -79,20 +87,24 @@ impl<'a> Excel<'a> {
         }
 
         Self::set_data_validations(worksheet, cell_validations);
+        Ok(())
     }
 
     fn set_data_validations(worksheet: &mut u::Worksheet, cell_validations: Vec<CellValidation>) {
-        let mut validations = u::DataValidations::default();
         if cell_validations.is_empty() {
             return;
         }
-
-        validations.set_data_validation_list(
-            cell_validations
-                .into_iter()
-                .map(std::convert::Into::into)
-                .collect::<Vec<_>>(),
-        );
+        let mut validations = worksheet.data_validations().cloned().unwrap_or_default();
+        let rules = validations.data_validation_list_mut();
+        if !rules.is_empty() {
+            for CellValidation(position, _) in &cell_validations {
+                for rule in &mut *rules {
+                    cell_validation::exclude_cell(rule, *position);
+                }
+            }
+            rules.retain(|rule| !rule.sequence_of_references().range_collection().is_empty());
+        }
+        rules.extend(cell_validations.into_iter().map(u::DataValidation::from));
         worksheet.set_data_validations(validations);
     }
 
@@ -105,16 +117,12 @@ impl<'a> Excel<'a> {
         rt.set_text(note);
         ct.set_rich_text(rt);
 
-        let coord = comment.coordinate_mut();
-        coord.set_col_num(
-            u32::try_from(position.column.x)
-                .unwrap_or_else(|_| crate::compiler_error("Column coordinate overflows u32")),
-        );
-        coord.set_row_num(
-            u32::try_from(position.row.y)
-                .unwrap_or_else(|_| crate::compiler_error("Row coordinate overflows u32")),
-        );
-
+        comment
+            .coordinate_mut()
+            .set_coordinate(position.to_string());
+        worksheet
+            .comments_mut()
+            .retain(|old| old.coordinate().get_coordinate() != position.to_string());
         worksheet.add_comments(comment);
     }
 

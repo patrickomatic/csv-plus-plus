@@ -1,5 +1,4 @@
 use crate::{Cell, Config, Module, Result};
-use std::cmp;
 
 mod csv;
 mod excel;
@@ -48,20 +47,20 @@ pub(crate) enum MergeResult<V: Clone> {
     Empty,
 }
 
-fn merge_rows<V: Clone>(
-    existing_row: &[ExistingCell<V>],
-    module_row: &[Cell],
-    config: &Config,
-) -> Vec<MergeResult<V>> {
-    (0..cmp::max(existing_row.len(), module_row.len()))
-        .map(|i| {
-            merge_cell(
-                existing_row.get(i).unwrap_or(&ExistingCell::Empty),
-                module_row.get(i),
-                config,
-            )
-        })
-        .collect()
+fn merge_rows<'a, V: Clone>(
+    existing_row: &'a [ExistingCell<V>],
+    module_row: &'a [Cell],
+    config: &'a Config,
+    x: usize,
+    width: usize,
+) -> impl ExactSizeIterator<Item = MergeResult<V>> + 'a {
+    (0..width).map(move |i| {
+        merge_cell(
+            existing_row.get(i).unwrap_or(&ExistingCell::Empty),
+            i.checked_sub(x).and_then(|col| module_row.get(col)),
+            config,
+        )
+    })
 }
 
 fn merge_cell<V: Clone>(
@@ -111,9 +110,16 @@ mod tests {
             ExistingCell::Value(3),
         ];
         let new = vec![Cell::new(build_field("new value", (0, 0)))];
-        let merged_row = merge_rows(existing.as_slice(), &new, &config);
+        let merged_row = merge_rows(&existing, &new, &config, 0, existing.len());
 
-        assert_eq!(3, merged_row.len());
+        assert_eq!(
+            merged_row.collect::<Vec<_>>(),
+            vec![
+                MergeResult::Existing(1),
+                MergeResult::Existing(2),
+                MergeResult::Existing(3)
+            ]
+        );
     }
 
     #[test]

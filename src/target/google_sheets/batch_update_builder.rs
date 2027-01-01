@@ -1,115 +1,135 @@
-//! # `BatchUpdateBuilder`
-//!
-use super::{google_sheets_cell, SheetsValue};
+use super::google_sheets_cell;
 use crate::ast::Node;
-use crate::target::{merge_rows, ExistingValues, MergeResult};
-use crate::{Cell, Compiler, Module};
+use crate::{Cell, Compiler, Error, Module, Result};
 use google_sheets4::api;
 use std::str::FromStr;
 
 pub(super) struct BatchUpdateBuilder<'a> {
-    existing_values: &'a ExistingValues<SheetsValue>,
+    sheet: &'a api::Sheet,
     compiler: &'a Compiler,
     module: &'a Module,
 }
 
 impl<'a> BatchUpdateBuilder<'a> {
-    pub(super) fn new(
-        compiler: &'a Compiler,
-        module: &'a Module,
-        existing_values: &'a ExistingValues<SheetsValue>,
-    ) -> Self {
+    pub(super) fn new(compiler: &'a Compiler, module: &'a Module, sheet: &'a api::Sheet) -> Self {
         Self {
-            existing_values,
+            sheet,
             compiler,
             module,
         }
     }
 
-    /// Loops over each row of the spreadsheet, building up `UpdateCellsRequest`s.  
-    pub(super) fn build(&self) -> api::BatchUpdateSpreadsheetRequest {
-        api::BatchUpdateSpreadsheetRequest {
-            requests: Some(self.batch_update_cells_requests()),
-            ..Default::default()
-        }
-    }
-
-    fn batch_update_cells_requests(&self) -> Vec<api::Request> {
-        let all_rows = self.row_data();
-
-        // split the rows into requests with 1000 per
-        all_rows
-            .chunks(1000)
-            .map(|rows| api::Request {
-                update_cells: Some(self.update_cells_request(rows)),
-                ..Default::default()
-            })
-            .collect()
-    }
-
-    fn cell_data(row: &[MergeResult<SheetsValue>]) -> Vec<api::CellData> {
-        row.iter()
-            .map(|cell| {
-                match cell {
-                    // just give back the data as we got it
-                    MergeResult::Existing(cell_data) => cell_data.clone(),
-
-                    // TODO: can I just return None or something?
-                    MergeResult::Empty => api::CellData::default(),
-
-                    // build a new value
-                    MergeResult::New(cell) => {
-                        let gs_cell = google_sheets_cell::GoogleSheetsCell(cell);
-                        api::CellData {
-                            data_validation: gs_cell.data_validation_rule(),
-                            user_entered_format: Some(gs_cell.cell_format()),
-                            user_entered_value: Self::user_entered_value(cell),
-                            note: cell.note.clone(),
-                            ..Default::default()
-                        }
+    pub(super) fn build(&self) -> Result<api::BatchUpdateSpreadsheetRequest> {
+        let (x, y) = self.compiler.config.offsets()?;
+        let mut requests = Vec::new();
+        let mut batch = Vec::new();
+        for (index, row) in self.module.spreadsheet.rows.iter().enumerate() {
+            let r = y + index;
+            let existing = self
+                .sheet
+                .data
+                .as_ref()
+                .and_then(|data| data.first())
+                .and_then(|grid| grid.row_data.as_ref())
+                .and_then(|rows| rows.get(r))
+                .and_then(|data| data.values.as_deref())
+                .unwrap_or_default();
+            // Never send existing cells back through a wildcard update in safe mode.
+            let occupied = |i: usize| {
+                !self.compiler.config.overwrite_values
+                    && existing.get(x + i).is_some_and(|cell| {
+                        cell.user_entered_value.is_some() || cell.effective_value.is_some()
+                    })
+            };
+            if (0..row.cells.len()).any(occupied) {
+                if !batch.is_empty() {
+                    requests.push(self.request(x, r - batch.len(), std::mem::take(&mut batch))?);
+                }
+                let mut run = Vec::new();
+                for (i, cell) in row.cells.iter().enumerate() {
+                    if !occupied(i) {
+                        run.push(Self::cell_data(cell));
+                    } else if !run.is_empty() {
+                        requests.push(self.request(
+                            x + i - run.len(),
+                            r,
+                            vec![api::RowData {
+                                values: Some(std::mem::take(&mut run)),
+                            }],
+                        )?);
                     }
                 }
-            })
-            .collect()
-    }
-
-    fn row_data(&self) -> Vec<api::RowData> {
-        self.module
-            .spreadsheet
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(i, row)| {
-                let empty_row = vec![];
-                let existing_row = self.existing_values.cells.get(i).unwrap_or(&empty_row);
-                let merged_row = merge_rows(existing_row, &row.cells, &self.compiler.config);
-
-                api::RowData {
-                    values: Some(Self::cell_data(&merged_row)),
+                if !run.is_empty() {
+                    requests.push(self.request(
+                        x + row.cells.len() - run.len(),
+                        r,
+                        vec![api::RowData { values: Some(run) }],
+                    )?);
                 }
-            })
-            .collect()
+            } else {
+                batch.push(api::RowData {
+                    values: Some(row.cells.iter().map(Self::cell_data).collect()),
+                });
+                if batch.len() == 1000 {
+                    requests.push(self.request(
+                        x,
+                        r + 1 - batch.len(),
+                        std::mem::take(&mut batch),
+                    )?);
+                }
+            }
+        }
+        if !batch.is_empty() {
+            requests.push(self.request(
+                x,
+                y + self.module.spreadsheet.rows.len() - batch.len(),
+                batch,
+            )?);
+        }
+        Ok(api::BatchUpdateSpreadsheetRequest {
+            requests: Some(requests),
+            ..Default::default()
+        })
     }
 
-    fn update_cells_request(&self, rows: &[api::RowData]) -> api::UpdateCellsRequest {
-        api::UpdateCellsRequest {
-            fields: Some(
-                google_sheets4::FieldMask::from_str("*")
-                    .unwrap_or_else(|e| crate::compiler_error(format!("Invalid field mask: {e}"))),
-            ),
-            start: Some(api::GridCoordinate {
-                column_index: Some(
-                    i32::try_from(self.compiler.config.offset.1)
-                        .unwrap_or_else(|_| crate::compiler_error("Column offset overflows i32")),
-                ),
-                row_index: Some(
-                    i32::try_from(self.compiler.config.offset.0)
-                        .unwrap_or_else(|_| crate::compiler_error("Row offset overflows i32")),
-                ),
-                sheet_id: None,
+    fn request(&self, x: usize, y: usize, rows: Vec<api::RowData>) -> Result<api::Request> {
+        let sheet_id = self
+            .sheet
+            .properties
+            .as_ref()
+            .and_then(|p| p.sheet_id)
+            .ok_or_else(|| Error::GoogleSetupError("Missing worksheet ID".into()))?;
+        let index = |n| {
+            i32::try_from(n)
+                .map_err(|_| self.compiler.output_error("Google Sheets offset too large"))
+        };
+        let fields = google_sheets4::FieldMask::from_str("*").map_err(|e| {
+            self.compiler
+                .output_error(format!("Invalid field mask: {e}"))
+        })?;
+        Ok(api::Request {
+            update_cells: Some(api::UpdateCellsRequest {
+                fields: Some(fields),
+                start: Some(api::GridCoordinate {
+                    column_index: Some(index(x)?),
+                    row_index: Some(index(y)?),
+                    sheet_id: Some(sheet_id),
+                }),
+                rows: Some(rows),
+                range: None,
             }),
-            rows: Some(rows.to_vec()),
-            range: None,
+            ..Default::default()
+        })
+    }
+
+    fn cell_data(cell: &Cell) -> api::CellData {
+        let gs_cell = google_sheets_cell::GoogleSheetsCell(cell);
+        api::CellData {
+            data_validation: gs_cell.data_validation_rule(),
+            user_entered_format: Some(gs_cell.cell_format()),
+            user_entered_value: Self::user_entered_value(cell),
+            note: cell.note.clone(),
+            ..Default::default()
         }
     }
 
@@ -167,8 +187,69 @@ mod tests {
     use crate::*;
 
     #[test]
+    fn safe_mode_skips_occupied_cells_at_the_destination() {
+        let mut compiler = build_compiler();
+        compiler.config.offset = (2, 1);
+        compiler.config.overwrite_values = false;
+        let mut module = build_module();
+        module.spreadsheet.rows = vec![
+            Row {
+                cells: vec![Cell::new(build_field("new", (0, 0))); 3],
+                ..Default::default()
+            };
+            3
+        ];
+        let mut values = vec![api::CellData::default(); 3];
+        values.push(api::CellData {
+            user_entered_value: Some(api::ExtendedValue {
+                number_value: Some(0.0),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let sheet = api::Sheet {
+            properties: Some(api::SheetProperties {
+                sheet_id: Some(19),
+                ..Default::default()
+            }),
+            data: Some(vec![api::GridData {
+                row_data: Some(vec![
+                    api::RowData::default(),
+                    api::RowData::default(),
+                    api::RowData {
+                        values: Some(values),
+                    },
+                ]),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+        let requests = BatchUpdateBuilder::new(&compiler, &module, &sheet)
+            .build()
+            .unwrap()
+            .requests
+            .unwrap();
+        let writes = requests
+            .into_iter()
+            .map(|req| {
+                let update = req.update_cells.unwrap();
+                let start = update.start.unwrap();
+                let rows = update.rows.unwrap();
+                assert_eq!(rows.len(), 1);
+                (
+                    start.column_index.unwrap(),
+                    start.row_index.unwrap(),
+                    rows.first().unwrap().values.as_ref().unwrap().len(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(writes, [(2, 1, 3), (2, 2, 1), (4, 2, 1), (2, 3, 3)]);
+    }
+
+    #[test]
     fn build() {
-        let compiler = build_compiler();
+        let mut compiler = build_compiler();
+        compiler.config.offset = (4, 7);
 
         let mut spreadsheet = Spreadsheet::default();
         spreadsheet.rows.push(Row {
@@ -176,15 +257,37 @@ mod tests {
             ..Default::default()
         });
 
+        spreadsheet.rows = spreadsheet.rows.into_iter().cycle().take(2001).collect();
         let module = Module {
             module_path: ModulePath::new("foo"),
             scope: Scope::default(),
             spreadsheet,
             ..build_module()
         };
-        let existing_values = ExistingValues { cells: vec![] };
-        let builder = BatchUpdateBuilder::new(&compiler, &module, &existing_values).build();
-
-        assert_eq!(1, builder.requests.unwrap().len());
+        let sheet = api::Sheet {
+            properties: Some(api::SheetProperties {
+                sheet_id: Some(82),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let requests = BatchUpdateBuilder::new(&compiler, &module, &sheet)
+            .build()
+            .unwrap()
+            .requests
+            .unwrap();
+        assert_eq!(requests.len(), 3);
+        for (request, (row, count)) in
+            requests
+                .into_iter()
+                .zip([(7, 1000), (1007, 1000), (2007, 1)])
+        {
+            let update = request.update_cells.unwrap();
+            let start = update.start.unwrap();
+            assert_eq!(start.sheet_id, Some(82));
+            assert_eq!(start.column_index, Some(4));
+            assert_eq!(start.row_index, Some(row));
+            assert_eq!(update.rows.unwrap().len(), count);
+        }
     }
 }

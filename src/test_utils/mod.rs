@@ -53,7 +53,6 @@ pub(crate) fn build_module() -> Module {
         spreadsheet: Spreadsheet::default(),
         required_modules: Vec::default(),
         is_dirty: false,
-        needs_eval: true,
     }
 }
 

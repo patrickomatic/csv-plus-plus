@@ -52,7 +52,7 @@ fn all_features_excel() {
             .foreground_color()
             .unwrap()
             .argb_str(),
-        "FF0000FF"
+        "FFFF0000"
     );
     assert_eq!(
         get_cell(&s, "B22")
@@ -61,7 +61,7 @@ fn all_features_excel() {
             .unwrap()
             .color()
             .argb_str(),
-        "FF0000FF"
+        "FFFF0000"
     );
 
     // text formats

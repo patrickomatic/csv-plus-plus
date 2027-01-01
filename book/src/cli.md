@@ -50,6 +50,29 @@ This setting applies to the CSV section of the input and its imports. Function a
 still use commas, and CSV output remains comma-separated. Switching delimiters causes
 cached modules to be reparsed.
 
+## Updating existing files and sheets
+
+Use `--safe` to keep existing values and fill empty cells. In CSV files this
+also preserves rows and columns beyond the input. Use `--backup` to save a
+copy of an existing target before writing.
+
+`--x-offset` counts columns and `--y-offset` counts rows, both starting at zero.
+For example, this writes the first input cell at C2 and shifts generated
+variable references with it.
+
+```sh
+$ csvpp -x 2 -y 1 -o report.xlsx my_sheet.csvpp
+```
+
+For Google Sheets, `--sheet-name` selects an existing tab by title. Without
+it, csv++ uses the first tab. A missing named tab produces an error.
+
+## Cached inputs
+
+The compiler caches parsed source in `.csvpo` files alongside the inputs.
+It evaluates imports and `--key-values` on each run. Use `--no-cache` to
+skip both reading and writing the cache.
+
 ## Increasing Verbosity
 
 If you're having trouble debugging an issue, you can increase the verbosity of the output by adding

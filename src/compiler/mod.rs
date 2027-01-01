@@ -56,25 +56,9 @@ impl Compiler {
         )?;
 
         debug!("Loading dependencies for {}", main_module.module_path);
-        let mut main_module =
-            ModuleLoader::load_main(main_module, loader_root, self.config.use_cache)?;
+        let main_module = ModuleLoader::load_main(main_module, loader_root, self.config.use_cache)?;
 
-        if main_module.needs_eval {
-            info!("Compiling main module");
-            main_module = self.eval(main_module)?;
-            main_module.needs_eval = false;
-
-            if self.config.use_cache {
-                debug!(
-                    "Writing object file {}",
-                    main_module.source_code.object_code_filename().display()
-                );
-                main_module.write_object_file()?;
-            }
-        } else {
-            info!("Cached main is up to date, skipping compilation");
-        }
-
+        let main_module = self.eval(main_module)?;
         info!("Compiled main: {main_module}");
 
         Ok(main_module)
@@ -102,7 +86,7 @@ impl Compiler {
         debug!("Evaluating main module");
 
         main.eval_fills()?
-            .eval_spreadsheet(self.config.key_values.clone())
+            .eval_spreadsheet(self.config.key_values.clone(), self.config.offsets()?)
     }
 }
 

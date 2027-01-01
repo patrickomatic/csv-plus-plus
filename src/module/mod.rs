@@ -10,16 +10,14 @@
 //      be finite and subtract from it
 use crate::ast::Variables;
 use crate::parser::code_section_parser::CodeSectionParser;
-use crate::{
-    compiler_error, ArcSourceCode, Error, ModulePath, Result, Scope, SourceCode, Spreadsheet,
-};
+use crate::{ArcSourceCode, Error, ModulePath, Result, Scope, SourceCode, Spreadsheet};
 use log::{debug, error, info, warn};
 use rayon::prelude::*;
-use std::{cmp, fs, path};
+use std::{fs, path};
 
 mod display;
 
-const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v2\0";
+const OBJECT_CODE_HEADER: &[u8] = b"csvpo-postcard-v3\0";
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Module {
@@ -31,7 +29,6 @@ pub struct Module {
     pub(crate) source_code: ArcSourceCode,
     pub(crate) delimiter: char,
     pub(crate) is_dirty: bool,
-    pub(crate) needs_eval: bool,
 }
 
 impl Module {
@@ -45,18 +42,24 @@ impl Module {
         })
     }
 
-    pub(crate) fn eval_spreadsheet(self, external_vars: Variables) -> Result<Self> {
+    pub(crate) fn eval_spreadsheet(
+        self,
+        external_vars: Variables,
+        offset: (usize, usize),
+    ) -> Result<Self> {
         let spreadsheet = self.spreadsheet;
         let scope = self
             .scope
-            .merge_variables(spreadsheet.variables())
+            .merge_variables(spreadsheet.variables(offset))
             .merge_variables(external_vars);
 
         let rows = spreadsheet
             .rows
             .into_par_iter()
             .enumerate()
-            .map(|(row_index, row)| row.eval(&self.source_code, &scope, row_index.into()))
+            .map(|(row_index, row)| {
+                row.eval(&self.source_code, &scope, (row_index + offset.1).into())
+            })
             .collect::<Result<Vec<_>>>()?;
 
         Ok(Self {
@@ -67,18 +70,6 @@ impl Module {
             },
             ..self
         })
-    }
-
-    fn load_from_object_code<P: AsRef<path::Path>>(
-        module_path: ModulePath,
-        relative_to: &ModulePath,
-        loader_root: P,
-        delimiter: char,
-    ) -> Option<Self> {
-        let filename = loader_root
-            .as_ref()
-            .join(module_path.filename_relative_to(relative_to));
-        Self::load_from_object_code_from_filename(filename, delimiter)
     }
 
     fn load_from_object_code_from_filename(
@@ -93,7 +84,10 @@ impl Module {
 
         let obj_file = match fs::read(&filename) {
             Ok(bytes) => bytes,
-            Err(e) => compiler_error(format!("Error opening object code: {e}")),
+            Err(e) => {
+                warn!("Cannot read cache {}: {e}", filename.display());
+                return None;
+            }
         };
 
         let Some(encoded) = obj_file.strip_prefix(OBJECT_CODE_HEADER) else {
@@ -124,22 +118,6 @@ impl Module {
         Some(loaded_module)
     }
 
-    // TODO: I would love to cut down on all these load_from_* functions
-    pub(crate) fn load_from_source_relative<P: Into<path::PathBuf>>(
-        module_path: ModulePath,
-        relative_to: &ModulePath,
-        loader_root: P,
-        delimiter: char,
-    ) -> Result<Self> {
-        Self::load_from_source_from_filename(
-            module_path.clone(),
-            loader_root
-                .into()
-                .join(module_path.filename_relative_to(relative_to)),
-            delimiter,
-        )
-    }
-
     pub(crate) fn load_from_source_from_filename(
         module_path: ModulePath,
         filename: path::PathBuf,
@@ -160,7 +138,6 @@ impl Module {
         Ok(Module {
             compiler_version: env!("CARGO_PKG_VERSION").to_string(),
             is_dirty: false,
-            needs_eval: true,
             module_path,
             required_modules,
             scope,
@@ -183,35 +160,19 @@ impl Module {
             // if we have a clean cache read we can just return that, otherwise we'll need to
             // reload below
             if !loaded_module.is_dirty {
+                loaded_module.module_path = module_path;
                 return Ok(loaded_module);
             }
         }
 
-        Self::load_from_source_from_filename(module_path, filename, delimiter)
+        // Cache only parsed source. Import scopes and command-line values belong
+        // to this invocation and must never be baked into another module's cache.
+        let module = Self::load_from_source_from_filename(module_path, filename, delimiter)?;
+        module.write_object_file()?;
+        Ok(module)
     }
 
-    pub(crate) fn load_from_cache<P: AsRef<path::Path>>(
-        module_path: ModulePath,
-        relative_to: &ModulePath,
-        loader_root: P,
-        delimiter: char,
-    ) -> Result<Self> {
-        if let Some(mut loaded_module) =
-            Self::load_from_object_code(module_path.clone(), relative_to, &loader_root, delimiter)
-        {
-            loaded_module.check_if_is_dirty()?;
-            Ok(loaded_module)
-        } else {
-            Self::load_from_source_relative(
-                module_path,
-                relative_to,
-                loader_root.as_ref().to_path_buf().clone(),
-                delimiter,
-            )
-        }
-    }
-
-    pub(crate) fn write_object_file(&mut self) -> Result<()> {
+    pub(crate) fn write_object_file(&self) -> Result<()> {
         let object_code_filename = self.source_code.object_code_filename();
 
         debug!("Serializing {}", self.module_path);
@@ -261,36 +222,20 @@ impl Module {
                 message: format!("Unable to stat source code: {e}"),
             })?;
 
-        // is the object code more recent than the source? (i.e., no changes since it was last
-        // written)
-        if source_file_modified > obj_file_modified {
-            self.is_dirty = true;
-            self.needs_eval = true;
-            return Ok(());
+        // Coarse timestamps can hide a same-length source edit. When the
+        // timestamps tie, compare with the source already stored in the cache.
+        self.is_dirty = source_file_modified > obj_file_modified
+            || (source_file_modified == obj_file_modified
+                && fs::read(&self.source_code.filename).map_err(|e| Error::SourceCodeError {
+                    filename: self.source_code.filename.clone(),
+                    message: format!("Unable to verify source: {e}"),
+                })? != self.source_code.original.as_bytes());
+        if !self.is_dirty {
+            let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+                .map_err(|e| Error::InitError(format!("Invalid compiler version: {e}")))?;
+            self.is_dirty = semver::Version::parse(&self.compiler_version)
+                .map_or(true, |cached| cached != current);
         }
-
-        let current_version = env!("CARGO_PKG_VERSION");
-        let this_version = match semver::Version::parse(current_version) {
-            Ok(v) => v,
-            Err(e) => compiler_error(format!(
-                "Unable to parse compiler version `{current_version}`: {e}"
-            )),
-        };
-
-        let loaded_version = match semver::Version::parse(&self.compiler_version) {
-            Ok(v) => v,
-            Err(e) => compiler_error(format!(
-                "Unable to parse loaded module version `{}`: {e}",
-                self.compiler_version
-            )),
-        };
-
-        // if the version is less than ours, don't use it and recompile instead.  otherwise we can
-        // trust that it's ok to use
-        self.is_dirty = match this_version.cmp(&loaded_version) {
-            cmp::Ordering::Equal | cmp::Ordering::Greater => false,
-            cmp::Ordering::Less => true,
-        };
 
         Ok(())
     }
@@ -343,7 +288,6 @@ mod tests {
         m.check_if_is_dirty().unwrap();
 
         assert!(m.is_dirty);
-        assert!(m.needs_eval);
     }
 
     #[test]

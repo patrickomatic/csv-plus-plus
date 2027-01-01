@@ -5,19 +5,16 @@ mod compilation_target;
 mod credentials;
 mod google_sheets_cell;
 
-use super::{ExistingCell, ExistingValues};
 use crate::{Compiler, Error, Module, Result};
 use batch_update_builder::BatchUpdateBuilder;
 use credentials::Credentials;
 use google_sheets4::{hyper_rustls, hyper_util};
-use log::{error, warn};
+use log::error;
 
 type HyperConnector =
     hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>;
 type SheetsHub = google_sheets4::Sheets<HyperConnector>;
 type DriveHub = google_drive3::DriveHub<HyperConnector>;
-
-type SheetsValue = google_sheets4::api::CellData;
 
 pub(crate) struct GoogleSheets<'a> {
     async_runtime: tokio::runtime::Runtime,
@@ -26,13 +23,17 @@ pub(crate) struct GoogleSheets<'a> {
     pub(crate) sheet_id: String,
 }
 
-macro_rules! unwrap_or_empty {
-    ($to_unwrap:expr) => {{
-        match $to_unwrap {
-            Some(s) => s,
-            None => return Ok(ExistingValues::default()),
-        }
-    }};
+fn select_sheet(
+    sheets: Vec<google_sheets4::api::Sheet>,
+    name: &str,
+) -> Result<google_sheets4::api::Sheet> {
+    sheets
+        .into_iter()
+        .find(|sheet| {
+            name.is_empty()
+                || sheet.properties.as_ref().and_then(|p| p.title.as_deref()) == Some(name)
+        })
+        .ok_or_else(|| Error::GoogleSetupError(format!("Worksheet not found: {name}")))
 }
 
 impl<'a> GoogleSheets<'a> {
@@ -56,72 +57,18 @@ impl<'a> GoogleSheets<'a> {
         })
     }
 
-    async fn read_existing_cells(&self, hub: &SheetsHub) -> Result<ExistingValues<SheetsValue>> {
-        let spreadsheet = match hub
+    async fn read_sheet(&self, hub: &SheetsHub) -> Result<google_sheets4::api::Sheet> {
+        let (_, spreadsheet) = hub
             .spreadsheets()
             .get(&self.sheet_id)
-            .include_grid_data(true)
+            .include_grid_data(!self.compiler.config.overwrite_values)
             .doit()
             .await
-        {
-            Ok((_, s)) => s,
-            Err(e) => {
-                match e {
-                    google_sheets4::Error::BadRequest(obj)
-                        if obj
-                            .get("error")
-                            .and_then(|e| e.get("code"))
-                            .and_then(serde_json::Value::as_u64)
-                            .is_some_and(|c| c == 404) =>
-                    {
-                        // 404 is fine, it just means it doesn't exist yet
-                        return Ok(ExistingValues::default());
-                    }
-                    _ => {
-                        warn!("Google Sheets API error response: {e}");
-
-                        // TODO: show just the message
-                        return Err(Error::GoogleSetupError(format!(
-                            "Error reading existing sheet: {e}",
-                        )));
-                    }
-                }
-            }
-        };
-
-        /* TODO: ugh why won't this work!!
-        let row_data = spreadsheet
-            .sheets
-            .and_then(|sheets| sheets.get(0))
-            .and_then(|sheet| sheet.data)
-            .and_then(|data| data.get(0))
-            .and_then(|grid_data| grid_data.row_data);
-
-        let Some(row_data) = row_data else {
-            return Ok(ExistingValues::default());
-        };
-        */
-
-        let sheets = unwrap_or_empty!(spreadsheet.sheets); // Vec<Sheet>
-        let sheet = unwrap_or_empty!(sheets.first()); // &Sheet
-        let data = unwrap_or_empty!(&sheet.data); // &Vec<GridData>
-        let grid_data = unwrap_or_empty!(data.first()); // &GridData
-        let row_data = unwrap_or_empty!(&grid_data.row_data); // &Vec<RowData>
-
-        Ok(ExistingValues {
-            cells: row_data
-                .iter()
-                .map(|row| {
-                    if let Some(v) = &row.values {
-                        v.iter()
-                            .map(|cell| ExistingCell::Value(cell.clone()))
-                            .collect()
-                    } else {
-                        vec![]
-                    }
-                })
-                .collect(),
-        })
+            .map_err(|e| Error::GoogleSetupError(format!("Error reading existing sheet: {e}")))?;
+        select_sheet(
+            spreadsheet.sheets.unwrap_or_default(),
+            &self.compiler.config.sheet_name,
+        )
     }
 
     async fn drive_hub(&self) -> Result<DriveHub> {
@@ -169,9 +116,16 @@ impl<'a> GoogleSheets<'a> {
 
     async fn write_sheet(&self, module: &Module) -> Result<()> {
         let hub = self.sheets_hub().await?;
-        let existing_values = self.read_existing_cells(&hub).await?;
+        let sheet = self.read_sheet(&hub).await?;
         let batch_update_request =
-            BatchUpdateBuilder::new(self.compiler, module, &existing_values).build();
+            BatchUpdateBuilder::new(self.compiler, module, &sheet).build()?;
+        if batch_update_request
+            .requests
+            .as_ref()
+            .is_none_or(Vec::is_empty)
+        {
+            return Ok(());
+        }
 
         hub.spreadsheets()
             .batch_update(batch_update_request, &self.sheet_id)
@@ -204,33 +158,26 @@ impl<'a> GoogleSheets<'a> {
 
 #[cfg(test)]
 mod tests {
-    /* TODO: need to
-    use std::path;
-
     use super::*;
-    use crate::CliArgs;
-
-    fn build_compiler() -> Compiler {
-        let cli_args = CliArgs {
-            input_filename: path::PathBuf::from("foo.csvpp"),
-            google_sheet_id: Some("abc123".to_string()),
-            ..Default::default()
-        };
-        Compiler::new(cli_args).unwrap()
-    }
-
-    fn build_module() -> Module {
-        Module::default()
-    }
+    use google_sheets4::api::{Sheet, SheetProperties};
 
     #[test]
-    fn write() {
-        let module = build_module();
-        let compiler = build_compiler();
-        let target = GoogleSheets::new(&compiler, "1z1PQsfooud19mPwKcix3ocUpg9yXeiAXA2GycxWlpqU").unwrap();
-
-        let result = target.write(&module);
-        assert!(result.is_ok());
+    fn select_named_sheet_or_default_to_first() {
+        let sheets = || {
+            ["One", "Two"]
+                .map(|name| Sheet {
+                    properties: Some(SheetProperties {
+                        title: Some(name.to_owned()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .to_vec()
+        };
+        for (name, expected) in [("", "One"), ("Two", "Two")] {
+            let sheet = select_sheet(sheets(), name).unwrap();
+            assert_eq!(sheet.properties.unwrap().title.as_deref(), Some(expected));
+        }
+        assert!(select_sheet(sheets(), "Missing").is_err());
     }
-    */
 }
