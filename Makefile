@@ -36,6 +36,12 @@ check-release:
 	cargo build --locked --profile dist --bin csvpp
 
 publish: check-release builddev
+ifneq ($(SKIP_CSVP),1)
 	$(MAKE) -C csvp/ publish
+endif
 	cargo publish
+ifneq ($(MANUAL_TAG),1)
 	git tag -as v${version} -m "${version}"
+else
+	@echo 'Sign the release with git tag -as v${version} -m "${version}"'
+endif

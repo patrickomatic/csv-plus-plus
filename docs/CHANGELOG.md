@@ -1,3 +1,21 @@
+## v0.11.0
+
+### Features
+
+* Define reusable styles with `header := [[text=bold]]`. Apply them to a cell with `[[#header]]` or a row with `![[#header]]`.
+* Use four- or eight-digit hex colors with an alpha channel. Excel and Google Sheets receive solid colors blended against the cell background.
+* Protect cells and rows with `[[lock]]` and `![[lock]]` in Excel and Google Sheets. Excel protection is passwordless. CSV output is unchanged.
+
+### Fixes
+
+* Excel notes now include the drawing coordinates needed to open the workbook without a repair prompt.
+* Excel now honors border colors.
+
+### Compatibility
+
+* Rust callers constructing `Rgb` directly must supply the new `a` field or use `Rgb::new(r, g, b)` for opaque colors.
+* Existing `.csvpo` caches rebuild automatically. The csvp parser remains at 0.2.2.
+
 ## v0.10.0
 
 Changes since v0.8.0, the previous published release.
