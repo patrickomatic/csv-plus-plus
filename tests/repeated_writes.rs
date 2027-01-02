@@ -193,3 +193,39 @@ fn alpha_colors_use_the_final_cell_fill_after_caching() {
         "FF000000"
     );
 }
+
+#[test]
+fn excel_locks_are_selective_and_survive_offsets_and_safe_writes() {
+    let p = Project::new("first,[[lock]]fixed,last\n![[l]]header,second");
+    p.compile("out.xlsx", &["-x", "1", "-y", "1"]);
+    fs::write(p.0.join("main.csvpp"), "left,[[lock]]skip,skip\nmore").unwrap();
+    p.compile("out.xlsx", &["--safe", "-y", "1"]);
+    let book = umya_spreadsheet::reader::xlsx::read(p.0.join("out.xlsx")).unwrap();
+    let sheet = book.sheet_by_name("main").unwrap();
+    assert!(sheet.sheet_protection().unwrap().sheet());
+    for address in ["C2", "B3", "C3"] {
+        assert!(
+            sheet.style(address).protection().unwrap().locked(),
+            "{address}"
+        );
+    }
+    for address in ["A2", "B2", "D2", "A3"] {
+        assert!(
+            !sheet.style(address).protection().unwrap().locked(),
+            "{address}"
+        );
+    }
+    assert!(!sheet
+        .column_dimension("Z")
+        .unwrap()
+        .style()
+        .protection()
+        .unwrap()
+        .locked());
+    fs::write(p.0.join("main.csvpp"), "edit").unwrap();
+    p.compile("out.xlsx", &["-x", "2", "-y", "1"]);
+    let book = umya_spreadsheet::reader::xlsx::read(p.0.join("out.xlsx")).unwrap();
+    let sheet = book.sheet_by_name("main").unwrap();
+    assert!(!sheet.style("C2").protection().unwrap().locked());
+    assert!(sheet.style("B3").protection().unwrap().locked());
+}

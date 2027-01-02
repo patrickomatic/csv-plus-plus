@@ -23,6 +23,7 @@ impl<'a> BatchUpdateBuilder<'a> {
         let (x, y) = self.compiler.config.offsets()?;
         let mut requests = Vec::new();
         let mut batch = Vec::new();
+        let mut locks = super::protection::Locks::new(self.sheet);
         for (index, row) in self.module.spreadsheet.rows.iter().enumerate() {
             let r = y + index;
             let existing = self
@@ -41,6 +42,7 @@ impl<'a> BatchUpdateBuilder<'a> {
                         cell.user_entered_value.is_some() || cell.effective_value.is_some()
                     })
             };
+            locks.row(self.sheet, x, r, &row.cells, occupied)?;
             if (0..row.cells.len()).any(occupied) {
                 if !batch.is_empty() {
                     requests.push(self.request(x, r - batch.len(), std::mem::take(&mut batch))?);
@@ -86,6 +88,7 @@ impl<'a> BatchUpdateBuilder<'a> {
                 batch,
             )?);
         }
+        requests.extend(locks.requests);
         Ok(api::BatchUpdateSpreadsheetRequest {
             requests: Some(requests),
             ..Default::default()
@@ -244,6 +247,92 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(writes, [(2, 1, 3), (2, 2, 1), (4, 2, 1), (2, 3, 3)]);
+    }
+
+    #[test]
+    fn lock_runs_follow_offsets_and_preserve_other_protections() {
+        let mut compiler = build_compiler();
+        compiler.config.offset = (2, 1);
+        let mut module = build_module();
+        let mut cell = Cell::new(build_field("text", (0, 0)));
+        cell.lock = true;
+        module.spreadsheet.rows = vec![Row {
+            cells: vec![cell; 3],
+            ..Default::default()
+        }];
+        let mut sheet = api::Sheet {
+            properties: Some(api::SheetProperties {
+                sheet_id: Some(19),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let build = |module: &Module, sheet: &api::Sheet| {
+            BatchUpdateBuilder::new(&compiler, module, sheet)
+                .build()
+                .unwrap()
+                .requests
+                .unwrap()
+        };
+        let mut requests = build(&module, &sheet);
+        assert_eq!(requests.len(), 2);
+        let mut lock = requests
+            .pop()
+            .unwrap()
+            .add_protected_range
+            .unwrap()
+            .protected_range
+            .unwrap();
+        let grid = lock.range.as_ref().unwrap();
+        assert_eq!(grid.sheet_id, Some(19));
+        assert_eq!(
+            (grid.start_row_index, grid.end_row_index),
+            (Some(1), Some(2))
+        );
+        assert_eq!(
+            (grid.start_column_index, grid.end_column_index),
+            (Some(2), Some(5))
+        );
+        assert_eq!(lock.warning_only, Some(false));
+        assert_eq!(
+            lock.editors.as_ref().unwrap().domain_users_can_edit,
+            Some(false)
+        );
+        lock.protected_range_id = Some(42);
+        let mut unrelated = lock.clone();
+        unrelated.description = Some("manual".into());
+        unrelated.protected_range_id = Some(43);
+        sheet.protected_ranges = Some(vec![lock, unrelated]);
+        assert_eq!(build(&module, &sheet).len(), 1);
+        module
+            .spreadsheet
+            .rows
+            .first_mut()
+            .unwrap()
+            .cells
+            .get_mut(1)
+            .unwrap()
+            .lock = false;
+        let requests = build(&module, &sheet);
+        let removed: Vec<_> = requests
+            .iter()
+            .filter_map(|req| req.delete_protected_range.as_ref()?.protected_range_id)
+            .collect();
+        assert_eq!(removed, [42]);
+        let spans: Vec<_> = requests
+            .iter()
+            .filter_map(|req| {
+                let range = req
+                    .add_protected_range
+                    .as_ref()?
+                    .protected_range
+                    .as_ref()?
+                    .range
+                    .as_ref()?;
+                Some((range.start_column_index?, range.end_column_index?))
+            })
+            .collect();
+        assert_eq!(spans, [(2, 3), (4, 5)]);
     }
 
     #[test]

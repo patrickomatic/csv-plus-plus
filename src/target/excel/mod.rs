@@ -11,6 +11,7 @@ use umya_spreadsheet as u;
 mod cell_validation;
 mod compilation_target;
 mod excel_cell;
+mod protection;
 
 use cell_validation::CellValidation;
 
@@ -49,6 +50,7 @@ impl<'a> Excel<'a> {
                 .compiler
                 .output_error("Output exceeds Excel worksheet limits"));
         }
+        let mut protection = protection::Protection::read(worksheet);
         let mut cell_validations = Vec::with_capacity(module.spreadsheet.rows.len());
 
         for (row_index, row) in module.spreadsheet.rows.iter().enumerate() {
@@ -68,11 +70,16 @@ impl<'a> Excel<'a> {
 
                     // build a new value
                     MergeResult::New(cell) => {
+                        if cell.lock {
+                            protection.enable(worksheet);
+                        }
                         let e = worksheet.cell_mut(position.to_string());
 
                         Self::set_value(e, &cell);
 
-                        e.set_style(Self::build_style(&cell));
+                        let mut style = Self::build_style(&cell);
+                        protection.apply(e, &mut style, cell.lock);
+                        e.set_style(style);
 
                         if let Some(n) = &cell.note {
                             Self::set_comment(worksheet, position, n);

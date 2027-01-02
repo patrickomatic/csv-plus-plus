@@ -136,7 +136,21 @@ The horizontal alignment.
 
 
 #### lock
-Prevent the cell or row from being modified.
+Use `[[lock]]` on a cell or `![[lock]]` on a row. This example protects the headings and the total while leaving the quantity and price editable.
+
+```csvpp
+![[lock]]Quantity,Price,Total
+2,5,[[lock]]=A2 * B2
+```
+
+Row locks cover the cells written in that row. Offsets move the locks with the data.
+The compiler can still update locked cells. Use `--safe` to skip occupied cells on subsequent writes.
+
+- **Excel** enables worksheet protection without setting a password. On a newly protected sheet, unmarked cells stay editable. Excel users can turn off sheet protection. Existing protected templates retain their own protection settings.
+- **Google Sheets** creates protected ranges labeled `csv++:lock:v1`. The account running the compiler must have permission to manage protections. The sheet owner and authorized editors can still edit protected cells. Leave the label intact so csv++ can update its ranges on later writes.
+- **CSV** stores only values and formulas and cannot enforce locks.
+
+For locks created by csv++, remove the option and overwrite the same cells to make them editable again. Locking protects against accidental edits. It does not hide data.
 
 ##### Alias
 `l`

@@ -4,6 +4,7 @@ mod batch_update_builder;
 mod compilation_target;
 mod credentials;
 mod google_sheets_cell;
+mod protection;
 
 use crate::{Compiler, Error, Module, Result};
 use batch_update_builder::BatchUpdateBuilder;
