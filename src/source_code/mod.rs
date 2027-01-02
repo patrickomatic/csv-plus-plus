@@ -24,6 +24,9 @@ pub struct SourceCode {
     pub(crate) code_section: Option<String>,
     pub(crate) csv_section: String,
     pub(crate) original: String,
+    // Only built when a diagnostic needs source context.
+    #[serde(skip)]
+    line_starts: std::sync::OnceLock<Vec<usize>>,
 }
 
 impl SourceCode {
@@ -51,7 +54,8 @@ impl SourceCode {
                 length_of_csv_section: csv_lines.len(),
                 csv_section: csv_lines.join("\n"),
                 code_section: Some(code_lines.join("\n")),
-                original: str_input.clone(),
+                original: str_input,
+                line_starts: std::sync::OnceLock::new(),
             }
         } else {
             let csv_lines = str_input.lines().count();
@@ -63,7 +67,8 @@ impl SourceCode {
                 length_of_csv_section: csv_lines,
                 csv_section: str_input.clone(),
                 code_section: None,
-                original: str_input.clone(),
+                original: str_input,
+                line_starts: std::sync::OnceLock::new(),
             }
         }
     }
@@ -88,6 +93,7 @@ mod tests {
             length_of_csv_section: 15,
             code_section: Some("\n".repeat(10)),
             csv_section: "foo,bar,baz".to_string(),
+            line_starts: std::sync::OnceLock::new(),
             original: "\n\n\n\n\n\n\n\n\n\n---\nfoo,bar,baz".to_string(),
         }
     }

@@ -18,6 +18,7 @@
 use super::ast_lexer::{AstLexer, Token, TokenMatch};
 use super::ast_parser::AstParser;
 use super::style::{parse_style, Styles};
+use super::Diagnostics;
 use crate::ast::{Ast, Node, VariableValue};
 use crate::{ArcSourceCode, ModulePath, Result, Scope};
 
@@ -34,73 +35,98 @@ impl<'a> CodeSectionParser<'a> {
     pub(crate) fn parse(
         input: &'a str,
         source_code: ArcSourceCode,
+        errors: &mut Diagnostics,
     ) -> Result<(Scope, Vec<ModulePath>, Styles)> {
-        CodeSectionParser {
-            lexer: AstLexer::new(input, None, source_code.clone())
+        let parser = CodeSectionParser {
+            lexer: AstLexer::code(input, source_code.clone())
                 .map_err(|e| source_code.code_syntax_error(e))?,
             source_code,
-        }
-        .parse_scope()
+        };
+        Ok(parser.parse_scope(errors))
     }
 
-    fn parse_scope(&'a self) -> Result<(Scope, Vec<ModulePath>, Styles)> {
+    fn parse_scope(&'a self, errors: &mut Diagnostics) -> (Scope, Vec<ModulePath>, Styles) {
         let mut scope = Scope::default();
         let mut required_modules = vec![];
         let mut styles = Styles::new();
 
-        loop {
-            let next = self.lexer.next();
-            match next.token {
-                Token::Eof => break,
-                Token::FunctionDefinition => {
-                    let (fn_name, function) = self.parse_fn_definition()?;
-                    scope.define_function(fn_name, function);
-                }
-                Token::UseModule => {
-                    required_modules.push(self.parse_use_module()?);
-                }
-                Token::Reference => {
-                    let assign = self.lexer.next();
-                    if assign.token != Token::VarAssign {
-                        return Err(
-                            assign.into_error("Expected a variable definition operator (`:=`)")
-                        );
+        while let Some(next) = self.lexer.next_statement() {
+            let start = next.position.line_number;
+            if let Err(error) = self.statement(next, &mut scope, &mut required_modules, &mut styles)
+            {
+                let line = match &error {
+                    crate::Error::CodeSyntaxError { parse_error, .. } => {
+                        parse_error.position.line_number
                     }
-                    if self.lexer.peek().token == Token::Style {
-                        let name = next.str_match;
-                        if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                            return Err(next.into_error("Invalid style name"));
-                        }
-                        if styles.contains_key(name) {
-                            return Err(next.into_error(format!("Duplicate style #{name}")));
-                        }
-                        let body = self.lexer.next();
-                        let options =
-                            parse_style(body.str_match, body.position, self.source_code.clone())
-                                .map_err(|e| self.source_code.code_syntax_error(e))?;
-                        styles.insert(name.to_owned(), options);
-                        continue;
-                    }
-                    let var_assign = self.parse_expr()?;
-                    scope.define_variable(
-                        next.str_match,
-                        Node::var(next.str_match, VariableValue::Ast(var_assign)),
-                    );
-                }
-                _ => {
-                    return Err(
-                        next.into_error("Expected an `fn` or variable definition (`:=`) operator")
-                    )
-                }
+                    _ => start,
+                };
+                errors.push(error);
+                self.lexer.skip_line(line);
             }
         }
+        (scope, required_modules, styles)
+    }
 
-        Ok((scope, required_modules, styles))
+    fn statement(
+        &'a self,
+        next: TokenMatch<'_>,
+        scope: &mut Scope,
+        required_modules: &mut Vec<ModulePath>,
+        styles: &mut Styles,
+    ) -> Result<()> {
+        match next.token {
+            Token::FunctionDefinition => {
+                let (fn_name, function) = self.parse_fn_definition()?;
+                scope.define_function(fn_name, function);
+            }
+            Token::UseModule => {
+                required_modules.push(self.parse_use_module()?);
+            }
+            Token::Reference => {
+                let assign = self.lexer.peek();
+                if assign.token != Token::VarAssign {
+                    let bad = if assign.position.line_number > next.position.line_number {
+                        next
+                    } else {
+                        assign
+                    };
+                    return Err(bad.into_error("Expected a variable definition operator (`:=`)"));
+                }
+                self.lexer.next();
+                if self.lexer.peek().token == Token::Style {
+                    let name = next.str_match;
+                    if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                        return Err(next.into_error("Invalid style name"));
+                    }
+                    if styles.contains_key(name) {
+                        return Err(next.into_error(format!("Duplicate style #{name}")));
+                    }
+                    let body = self.lexer.next();
+                    // Reserve the name even if the body is malformed. References
+                    // to it should not each produce a second "unknown style" error.
+                    let options = styles.entry(name.to_owned()).or_default();
+                    *options = parse_style(body.str_match, body.position, self.source_code.clone())
+                        .map_err(|e| self.source_code.code_syntax_error(e))?;
+                    return Ok(());
+                }
+                let var_assign = self.parse_expr()?;
+                scope.define_variable(
+                    next.str_match,
+                    Node::var(next.str_match, VariableValue::Ast(var_assign)),
+                );
+            }
+            _ => return Err(next.into_error("Expected a function, import, or assignment (`:=`)")),
+        }
+        Ok(())
     }
 
     /// parses `use` followed by a module name
     fn parse_use_module(&self) -> Result<ModulePath> {
-        self.lexer.next().try_into()
+        let name = self.lexer.next();
+        if matches!(name.token, Token::Eof | Token::Invalid) {
+            return Err(name.into_error("Expected a module name"));
+        }
+        name.try_into()
     }
 
     /// We're looking to parse a string of the form:
@@ -175,8 +201,9 @@ mod tests {
 
     fn test(input: &str) -> (Scope, Vec<ModulePath>) {
         let source_code: SourceCode = (&TestSourceCode::new("csv", input)).into();
-        let (scope, imports, _) =
-            CodeSectionParser::parse(input, ArcSourceCode::new(source_code)).unwrap();
+        let mut errors = Diagnostics::default();
+        let result = CodeSectionParser::parse(input, ArcSourceCode::new(source_code), &mut errors);
+        let (scope, imports, _) = errors.finish(result).unwrap();
         (scope, imports)
     }
 

@@ -66,6 +66,7 @@ impl Spreadsheet {
         source_code: &ArcSourceCode,
         delimiter: char,
         styles: &crate::parser::style::Styles,
+        errors: &mut crate::parser::Diagnostics,
     ) -> Result<Spreadsheet> {
         let csvp_config = csvp::Config {
             lines_above: source_code.length_of_code_section,
@@ -82,7 +83,7 @@ impl Spreadsheet {
         let mut rows: Vec<Row> = vec![];
         for (row_index, row) in records.into_iter().enumerate() {
             trace!("Parsing row {row_index}");
-            rows.push(Row::parse(&row, source_code, styles)?);
+            rows.push(Row::parse(&row, source_code, styles, errors));
         }
 
         Ok(Spreadsheet {
@@ -318,10 +319,16 @@ mod tests {
         .is_err());
     }
 
+    fn parse_sheet(source: &ArcSourceCode) -> Spreadsheet {
+        let mut errors = crate::parser::Diagnostics::default();
+        let result = Spreadsheet::parse(source, ',', &Default::default(), &mut errors);
+        errors.finish(result).unwrap()
+    }
+
     #[test]
     fn parse_simple() {
         let source_code = build_source_code("foo,bar,baz\n1,2,3\n");
-        let spreadsheet = Spreadsheet::parse(&source_code, ',', &Default::default()).unwrap();
+        let spreadsheet = parse_sheet(&source_code);
 
         // 2 rows
         assert_eq!(spreadsheet.rows.len(), 2);
@@ -350,7 +357,7 @@ mod tests {
     #[test]
     fn parse_with_asts() {
         let source_code = build_source_code("=1,=2 * 3,=foo\n");
-        let spreadsheet = Spreadsheet::parse(&source_code, ',', &Default::default()).unwrap();
+        let spreadsheet = parse_sheet(&source_code);
 
         assert!(spreadsheet.rows[0].cells[0].ast.is_some());
         assert!(spreadsheet.rows[0].cells[1].ast.is_some());
@@ -360,7 +367,7 @@ mod tests {
     #[test]
     fn parse_trim_spaces() {
         let source_code = build_source_code("   foo   , bar\n");
-        let spreadsheet = Spreadsheet::parse(&source_code, ',', &Default::default()).unwrap();
+        let spreadsheet = parse_sheet(&source_code);
 
         assert_eq!(spreadsheet.rows[0].cells[0].field.value, "foo");
         assert_eq!(spreadsheet.rows[0].cells[1].field.value, "bar");
@@ -369,7 +376,7 @@ mod tests {
     #[test]
     fn parse_with_options() {
         let source_code = build_source_code("[[t=b / fs=20]]foo");
-        let spreadsheet = Spreadsheet::parse(&source_code, ',', &Default::default()).unwrap();
+        let spreadsheet = parse_sheet(&source_code);
 
         assert!(spreadsheet.rows[0].cells[0]
             .text_formats
@@ -380,7 +387,7 @@ mod tests {
     #[test]
     fn parse_with_row_option() {
         let source_code = build_source_code("![[t=b]]foo,bar,baz");
-        let spreadsheet = Spreadsheet::parse(&source_code, ',', &Default::default()).unwrap();
+        let spreadsheet = parse_sheet(&source_code);
 
         assert!(spreadsheet.rows[0].cells[0]
             .text_formats

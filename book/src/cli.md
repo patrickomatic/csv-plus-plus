@@ -25,6 +25,25 @@ While you will lose all formatting options, you can also compile back to CSV:
 $ csvpp -o my_sheet.csv my_sheet.csvpp
 ```
 
+## Reading syntax errors
+
+A single run can report errors in several definitions and cells. For example, try compiling this file.
+
+```csvpp
+price := 5 +
+tax := (0.08
+---
+Tea,=1+,[[fontsize=999]]Total
+```
+
+The compiler reports a missing operand on line 1, a missing closing parenthesis on line 2,
+an incomplete formula in B1 and an invalid font size in C1. Fix the errors and rerun the same command.
+A syntax error leaves your output file untouched.
+
+Expressions can span lines. A new declaration on a later line gives the parser a place to restart
+after an unfinished expression. In the CSV section it can restart at the next cell, provided the
+CSV itself is well formed. Fix broken CSV quoting first if it prevents the compiler from finding the cells.
+
 ## Input delimiters
 
 Use `-d` or `--delimiter` to choose a single character instead of the default comma.

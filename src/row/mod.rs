@@ -58,15 +58,17 @@ impl Row {
         record_result: &[Field],
         source_code: &ArcSourceCode,
         styles: &crate::parser::style::Styles,
-    ) -> Result<Self> {
+        errors: &mut crate::parser::Diagnostics,
+    ) -> Self {
         let mut row = Self::default();
-        Ok(Self {
-            cells: record_result
-                .iter()
-                .map(|field| Cell::parse(field, &mut row, source_code, styles))
-                .collect::<Result<Vec<_>>>()?,
-            ..row
-        })
+        let mut cells = Vec::with_capacity(record_result.len());
+        for field in record_result {
+            match Cell::parse(field, &mut row, source_code, styles) {
+                Ok(cell) => cells.push(cell),
+                Err(error) => errors.push(error),
+            }
+        }
+        Self { cells, ..row }
     }
 }
 
@@ -98,8 +100,8 @@ mod tests {
             ],
             &build_source_code(),
             &Default::default(),
-        )
-        .unwrap();
+            &mut Default::default(),
+        );
 
         assert_eq!(row.cells.len(), 3);
     }

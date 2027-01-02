@@ -27,6 +27,7 @@ mod tests {
             length_of_csv_section: 15,
             code_section: Some("\n".repeat(10)),
             csv_section: "foo,bar,baz".to_string(),
+            line_starts: std::sync::OnceLock::new(),
             original: "\n\n\n\n\n\n\n\n\n\n---\nfoo,bar,baz".to_string(),
         }
     }

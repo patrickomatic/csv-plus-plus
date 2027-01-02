@@ -135,9 +135,10 @@ impl Module {
     ) -> Result<Self> {
         let source_code = ArcSourceCode::new(source);
 
+        let mut errors = crate::parser::Diagnostics::default();
         let (scope, required_modules, styles) =
             if let Some(scope_source) = &source_code.code_section {
-                CodeSectionParser::parse(scope_source, source_code.clone())?
+                CodeSectionParser::parse(scope_source, source_code.clone(), &mut errors)?
             } else {
                 (
                     Scope::default(),
@@ -146,7 +147,8 @@ impl Module {
                 )
             };
 
-        let spreadsheet = Spreadsheet::parse(&source_code, delimiter, &styles)?;
+        let result = Spreadsheet::parse(&source_code, delimiter, &styles, &mut errors);
+        let spreadsheet = errors.finish(result)?;
 
         Ok(Module {
             compiler_version: env!("CARGO_PKG_VERSION").to_string(),

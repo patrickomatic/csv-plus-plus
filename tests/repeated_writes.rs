@@ -229,3 +229,28 @@ fn excel_locks_are_selective_and_survive_offsets_and_safe_writes() {
     assert!(!sheet.style("C2").protection().unwrap().locked());
     assert!(sheet.style("B3").protection().unwrap().locked());
 }
+
+#[test]
+fn multiple_syntax_errors_leave_output_and_cache_untouched() {
+    let p = Project::new("price := 5 +\ntax := (0.08\n---\nTea,=1+,[[fontsize=999]]Total");
+    let dest = p.0.join("out.csv");
+    fs::write(&dest, "keep").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_csvpp"))
+        .current_dir(&p.0)
+        .args(["main.csvpp", "-o", "out.csv"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&result.stderr);
+    for expected in [
+        "On line 1",
+        "On line 2",
+        "cell B1",
+        "cell C1",
+        "Found 4 syntax errors.",
+    ] {
+        assert!(message.contains(expected), "{message}");
+    }
+    assert_eq!(fs::read_to_string(dest).unwrap(), "keep");
+    assert!(!p.0.join("main.csvpo").exists());
+}

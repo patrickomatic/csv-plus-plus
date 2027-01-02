@@ -5,7 +5,6 @@ use crate::error::{BadInput, EvalError, ParseError};
 use crate::Error;
 use colored::Colorize;
 use csvp::SourcePosition;
-use std::cmp;
 
 // how many lines above (and below) we'll show as context when highlighting error messages
 const LINES_IN_ERROR_CONTEXT: LineNumber = 3;
@@ -83,78 +82,42 @@ impl SourceCode {
     fn highlight_line(&self, position: SourcePosition) -> Vec<String> {
         let line_number = position.line_number;
         let line_offset = position.line_offset;
-        let lines = self
-            .original
-            .lines()
-            .map(std::string::ToString::to_string)
-            .collect::<Vec<String>>();
-
-        // are they requesting a line totally outside of the range?
-        if line_number >= lines.len() {
-            // TODO throw a compiler_error
-            return vec![];
+        let starts = self.line_starts.get_or_init(|| {
+            std::iter::once(0)
+                .chain(
+                    self.original
+                        .match_indices('\n')
+                        .map(|(offset, _)| offset + 1),
+                )
+                .collect()
+        });
+        if line_number >= self.lines {
+            return Vec::new();
         }
-
-        let start_index = line_number.saturating_sub(LINES_IN_ERROR_CONTEXT);
-        let end_index = cmp::min(lines.len(), line_number + LINES_IN_ERROR_CONTEXT + 1);
-
-        // start with 3 lines before the highlighted line
-        let mut lines_out: Vec<colored::ColoredString> = lines
-            .get(start_index..line_number)
-            .unwrap_or_default()
-            .iter()
-            .map(|l| l.dimmed())
-            .collect();
-
-        // and the highlighted line in bright red
-        lines_out.push(
-            lines
-                .get(line_number)
-                .unwrap_or_else(|| crate::compiler_error("Line out of bounds in error context"))
-                .bright_red(),
-        );
-
-        // save the number of this line because we want to skip line-numbering it below
-        let skip_numbering_on = lines_out.len();
-
-        // draw something like this to highlight it:
-        // ```
-        //      foo!
-        // --------^
-        // ```
-        lines_out.push(format!("{}^", "-".repeat(line_offset)).yellow());
-
-        // and 3 lines after
-        lines_out.append(
-            &mut lines
-                .get((line_number + 1)..end_index)
-                .unwrap_or_default()
-                .iter()
-                .map(|l| l.dimmed())
-                .collect(),
-        );
-
-        // now format each line with line numbers
-        let longest_line_number = (line_number + LINES_IN_ERROR_CONTEXT).to_string().len();
-        let mut line_count = line_number.saturating_sub(LINES_IN_ERROR_CONTEXT);
-
-        // now iterate over it and apply lines numbers like `XX: some_code( ...` where XX is the
-        // line number
-        lines_out
-            .iter()
+        let first = line_number.saturating_sub(LINES_IN_ERROR_CONTEXT);
+        let width = (line_number + LINES_IN_ERROR_CONTEXT).to_string().len();
+        let Some(context) = starts
+            .get(first)
+            .and_then(|&offset| self.original.get(offset..))
+        else {
+            return Vec::new();
+        };
+        let mut output = Vec::new();
+        for (index, line) in context
+            .lines()
+            .take(line_number - first + LINES_IN_ERROR_CONTEXT + 1)
             .enumerate()
-            .map(|(i, line)| {
-                // don't increment the line *after* the line we're highlighting.  because it's the
-                // ----^ thing and it doesn't correspond to a source code row, it's highlighting the
-                // text above it
-                if i == skip_numbering_on {
-                    format!(" {: <width$}: {line}", " ", width = longest_line_number)
-                } else {
-                    line_count += 1;
-                    format!(" {line_count: <longest_line_number$}: {line}")
-                }
-            })
-            .collect()
+        {
+            let number = first + index + 1;
+            if first + index == line_number {
+                output.push(format!(" {number: <width$}: {}", line.bright_red()));
+                let caret = format!("{}^", "-".repeat(line_offset)).yellow();
+                output.push(format!(" {: <width$}: {caret}", " "));
+            } else {
+                output.push(format!(" {number: <width$}: {}", line.dimmed()));
+            }
+        }
+        output
     }
 }
 

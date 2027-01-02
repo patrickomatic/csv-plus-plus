@@ -42,6 +42,11 @@ impl BadInput for TokenMatch<'_> {
     }
 
     fn into_parse_error<S: Into<String>>(self, message: S) -> ParseError {
+        if self.token == Token::Invalid {
+            return self
+                .source_code
+                .parse_error(&self, "Error parsing input - invalid token");
+        }
         self.source_code.parse_error(&self, message)
     }
 }
@@ -55,6 +60,9 @@ impl TokenInput for TokenMatch<'_> {
 impl fmt::Display for TokenMatch<'_> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         if self.token == Token::Eof {
+            if !self.str_match.is_empty() {
+                return f.write_str(self.str_match);
+            }
             write!(f, "EOF")?;
             if self.field.is_some() {
                 write!(

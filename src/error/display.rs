@@ -4,6 +4,12 @@ use std::fmt;
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Self::SyntaxErrors(errors) => {
+                for error in errors {
+                    write!(f, "{error}")?;
+                }
+                writeln!(f, "Found {} syntax errors.", errors.len())
+            }
             Self::CellSyntaxError {
                 filename,
                 parse_error,

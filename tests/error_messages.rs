@@ -145,3 +145,75 @@ Error reading source code foobar.csvpp: No such file or directory (os error 2)
 "
     );
 }
+
+#[test]
+fn reports_independent_errors_in_source_order() {
+    let s = common::Setup::from_str(
+        "multiple_errors",
+        "csv",
+        r#"first := 1 +
+second := (2
+ok := 3
+bad := @
+fn broken(x) x +
+heading := [[fs=999]]
+---
+=1+,[[#heading]]ok,=/
+fine,[[b=bad]]test"#,
+    );
+    let error = s.compiler.compile().unwrap_err();
+    let message = error.to_string();
+    let csvpp::Error::SyntaxErrors(errors) = error else {
+        panic!("{message}");
+    };
+    let locations: Vec<_> = errors
+        .iter()
+        .map(|error| match error {
+            csvpp::Error::CodeSyntaxError { parse_error, .. } => {
+                format!("line {}", parse_error.position.line_number + 1)
+            }
+            csvpp::Error::CellSyntaxError { address, .. } => address.to_string(),
+            _ => panic!("{error}"),
+        })
+        .collect();
+    assert_eq!(
+        locations,
+        ["line 1", "line 2", "line 4", "line 5", "line 6", "A1", "C1", "B2"],
+        "{message}"
+    );
+    assert!(message.contains("Found 8 syntax errors."));
+    assert!(!message.contains("Unknown style"));
+    assert!(!s.input_path.with_extension("csvpo").exists());
+}
+
+#[test]
+fn recovery_preserves_multiline_expressions_and_following_styles() {
+    let s = common::Setup::from_str(
+        "multiline_recovery",
+        "csv",
+        r#"fn total(a, b)
+    a +
+    b
+bad := SUM(
+# another definition
+heading := [[t=bold]]
+value := total(
+    1, 2)
+---
+[[#heading]]ok,=value"#,
+    );
+    let error = s.compiler.compile().unwrap_err();
+    assert!(
+        matches!(error, csvpp::Error::CodeSyntaxError { ref parse_error, .. } if parse_error.position.line_number == 3),
+        "{error}"
+    );
+}
+
+#[test]
+fn structural_csv_errors_keep_earlier_code_errors() {
+    let s = common::Setup::from_str("code_and_csv", "csv", "bad := *\n---\n\"unterminated");
+    let message = s.compiler.compile().unwrap_err().to_string();
+    assert!(message.contains("Invalid prefix operator"));
+    assert!(message.contains("Unterminated quoted field"));
+    assert!(message.contains("Found 2 syntax errors."));
+}

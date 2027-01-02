@@ -28,6 +28,9 @@ pub(crate) type ParseResult<T> = std::result::Result<T, ParseError>;
 /// module.
 #[derive(Debug)]
 pub enum Error {
+    /// Independent syntax errors in a module, in source order.
+    SyntaxErrors(Vec<Error>),
+
     /// A syntax error in a formula in a cell.
     CellSyntaxError {
         filename: path::PathBuf,

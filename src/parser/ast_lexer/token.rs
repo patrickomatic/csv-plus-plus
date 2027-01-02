@@ -10,6 +10,7 @@ pub enum Token {
     Float,
     FunctionDefinition,
     Integer,
+    Invalid,
     Newline,
     OpenParen,
     Operator,
